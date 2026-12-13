@@ -127,7 +127,7 @@ const router = useRouter();
 
         <div className="space-y-6 p-5" >
           <div className="flex justify-between items-center">
-            <h1 className="text-3xl font-bold">Servizi</h1>
+            <h1 className="text-3xl font-bold">Ordini</h1>
             <Button onClick={() => router.push('/orders/new')} className="w-full sm:w-auto">
               <UserPlus className="mr-2 h-4 w-4" />
               Nuovo ordine
@@ -141,7 +141,7 @@ const router = useRouter();
 
           <Card>
             <CardHeader>
-              <CardTitle>{t('clients.listTitle')}</CardTitle>
+              <CardTitle>{t('orders.listTitle')}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex flex-col  gap-4">
@@ -163,7 +163,7 @@ const router = useRouter();
                     {filteredOrders.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={9} className="text-center text-muted-foreground">
-                          Nessuna pratica trovata
+                          Nessun ordine trovato
                         </TableCell>
                       </TableRow>
                     ) : (

@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/table"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { Banknote, Clock, Receipt, RotateCcw, Search, Wallet } from "lucide-react"
+import { Banknote, Clock, Receipt, RotateCcw, Search, UserPlus, Wallet } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import {
   ChartContainer,
@@ -136,7 +136,7 @@ const GROUP_META: Record<StatusGroup, { label: string; badge: string }> = {
   },
 }
 
-const METHOD_LABELS: Record<string, string> = {
+export const METHOD_LABELS: Record<string, string> = {
   CASH: "Contanti",
   BANK_TRANSFER: "Bonifico",
   TRANSFER: "Bonifico",
@@ -385,13 +385,19 @@ export default function Page() {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-3xl font-bold tracking-tight">Pagamenti</h1>
+
               <p className="mt-1 text-sm text-muted-foreground">
                 Dal {fmtDate(stats.from)} · {stats.all.length} pagamenti nel periodo
               </p>
             </div>
             <PeriodSelector value={period} onChange={setPeriod} />
           </div>
-
+          <div aria-label="Nuovo pagamento" className="iflex flex-wrap items-end justify-between gap-4">
+            <Button onClick={() => router.push('/payments/new')} className="w-full sm:w-auto">
+              <UserPlus className="mr-2 h-4 w-4" />
+              Nuovo pagamento
+            </Button>
+          </div>
           {/* Indicatori */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Kpi
@@ -662,11 +668,10 @@ export default function Page() {
                         setStatusFilter(chip.key)
                         setVisibleCount(25)
                       }}
-                      className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-                        statusFilter === chip.key
+                      className={`rounded-full border px-3 py-1 text-sm transition-colors ${statusFilter === chip.key
                           ? "border-primary bg-primary text-primary-foreground"
                           : "hover:border-primary/50 hover:bg-muted/50"
-                      }`}
+                        }`}
                     >
                       {chip.label} · {chip.count}
                     </button>

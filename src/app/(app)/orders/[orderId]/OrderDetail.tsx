@@ -24,7 +24,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import type { Order } from "@/types/order"
-
+import { METHOD_LABELS } from "@/app/(app)/payments/page"
 // ---------------------------------------------------------------------------
 // Helper
 // ---------------------------------------------------------------------------
@@ -404,7 +404,7 @@ export function OrderDetail({ order, actions }: OrderDetailProps) {
                       <div className="font-medium">{eur(p.amount)}</div>
                       <div className="truncate text-xs text-muted-foreground">
                         {fmtDate(p.paidAt ?? p.date ?? p.createdAt)}
-                        {p.method ? ` · ${p.method}` : ""}
+                        {p.method ? ` · ${METHOD_LABELS[p.method] ?? p.method}` : ""}
                       </div>
                     </div>
                   </li>

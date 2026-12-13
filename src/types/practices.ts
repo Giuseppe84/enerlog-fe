@@ -2,6 +2,8 @@ import type {Property} from "./property"
 import type {Service} from './service'
 
 
+
+
 export interface Practice {
     id: string
     name: string
@@ -93,5 +95,44 @@ export type CTPractice = {
   practice: Practice;
   practiceId: string;
 };
+
+
+export type PracticeEventType =
+  | 'NOTE'
+  | 'CALL'
+  | 'MEETING'
+  | 'DOCUMENT'
+  | 'SUBMISSION'
+  | 'PAYMENT'
+  | 'STATUS_CHANGE'
+  | 'OTHER'
+
+export interface PracticeEvent {
+  id: string
+  practiceId: string
+  type: PracticeEventType
+  title: string
+  description?: string | null
+  occurredAt: string // ISO
+  createdAt: string
+  createdBy?: {
+    id: string
+    firstName?: string | null
+    lastName?: string | null
+  } | null
+}
+
+export type PracticeEventInput = {
+  type: PracticeEventType
+  title: string
+  description?: string
+  occurredAt: string // ISO
+}
+
+export type PracticeStatusUpdate = {
+  status?: string
+  ctStatus?: string
+  note?: string
+}
 
 export type CTPracticeInput = Practice & CTPractice;

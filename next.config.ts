@@ -1,29 +1,29 @@
 import type { NextConfig } from "next";
 
-/** @type {import('next').NextConfig} */
-const nextConfig = {
-    async rewrites() {
+const nextConfig: NextConfig = {
+  async rewrites() {
     return [
-      { source: "/api/:path*", destination: "http://10.0.1.174:4000/api/:path*" },
+      {
+        source: "/api/:path*",
+        destination: "http://10.0.1.79:4000/api/:path*",
+      },
     ];
   },
   images: {
-    domains: ["i.pravatar.cc"], // aggiungi qui tutti i domini esterni che usi
-      remotePatterns: [
+    remotePatterns: [
       {
-         protocol: 'http',
-        hostname: '10.0.1.99',
-        port: '9002',
-        pathname: '/avatars/**',
+        protocol: "https",
+        hostname: "i.pravatar.cc",
+        pathname: "/**",
+      },
+      {
+        protocol: "http",
+        hostname: "10.0.1.79",
+        port: "9002",
+        pathname: "/avatars/**",
       },
     ],
   },
 };
-
-
-
-
-
-module.exports = nextConfig;
 
 export default nextConfig;

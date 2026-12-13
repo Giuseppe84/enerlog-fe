@@ -26,6 +26,7 @@ import {
 export type PeriodKey = "3M" | "6M" | "1Y" | "5Y"
 
 export const PERIODS: { key: PeriodKey; label: string; months: number; description: string }[] = [
+  { key: "1M", label: "1 mese", months: 1, description: "ultimo mese" },
   { key: "3M", label: "3 mesi", months: 3, description: "ultimi 3 mesi" },
   { key: "6M", label: "6 mesi", months: 6, description: "ultimi 6 mesi" },
   { key: "1Y", label: "1 anno", months: 12, description: "ultimo anno" },
