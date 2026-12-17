@@ -6,7 +6,8 @@ import {
   HandPlatter,
   Receipt,
   ListCheck,
-  HandCoins
+  HandCoins,
+  Calendar
 } from "lucide-react"
 import { NavMain } from "@/components/sidebar/nav-main"
 import { NavEntities } from "@/components/sidebar/nav-entities"
@@ -52,6 +53,9 @@ const data = {
       url: "/payments",
       icon: HandCoins,
     },
+    {name:"Fatture", url: "/invoices", icon: Receipt},
+    {name: "Calendario", url: "/calendar", icon: Calendar},
+  
   ]
 }
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {

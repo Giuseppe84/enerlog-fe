@@ -45,6 +45,7 @@ export const createPracticeEvent = async (practiceId: string, input: PracticeEve
 
 // Il server aggiorna lo stato e registra da solo un evento STATUS_CHANGE
 export const updatePracticeStatus = async (practiceId: string, payload: PracticeStatusUpdate) => {
-  const response = await api.patch(`/practices/${practiceId}/status`, payload)
+  const response = await api.put(`/practices/${practiceId}/status`, payload)
   return response.data
 }
+

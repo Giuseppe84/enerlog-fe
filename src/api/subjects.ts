@@ -33,12 +33,7 @@ console.log("createOrUpdateSubject called with subject:", subject, "and clientId
   
 const data = normalizeEmptyToNull(subject);
   // Gestione userSubjects solo per nuovo inserimento
-  if (!data.id) {
-    data.clientSubjects = data.userSubjects?.map(us => ({
-      ...us,
-      isSamePerson: us.isSamePerson ?? false
-    })) ?? [];
-  }
+
   if (subject.clientId) {
     data.clientId = subject.clientId;
   }

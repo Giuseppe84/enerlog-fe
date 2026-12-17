@@ -34,7 +34,7 @@ import {
     DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import { MoreVertical, Pencil, Trash2 } from 'lucide-react';
-import { PropertyFormModal } from "@/components/modals/PropertyFormModal";
+import { PropertyFormModal } from "@/components/forms/PropertyFormModal";
 
 
 

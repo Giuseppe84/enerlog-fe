@@ -1,5 +1,5 @@
 import api from './axiosInstance';
-const backendUrl = import.meta.env.VITE_BACKEND_URL;
+
 
 import { pick } from '../utils/pick';
 

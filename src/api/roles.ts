@@ -1,6 +1,8 @@
-import axios from 'axios';
 
-const backendUrl = import.meta.env.VITE_BACKEND_URL;
+import api from './axiosInstance';
+
+
+
 
 export interface UserRole {
   id: string;
@@ -15,7 +17,7 @@ export const fetchUserRoles = async (): Promise<UserRole[]> => {
     throw new Error('Token non trovato');
   }
   
-  const response = await axios.get(`${backendUrl}/roles/users`, {
+  const response = await api.get(`/roles/users`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   return response.data;
@@ -30,11 +32,9 @@ export const assignRole = async (
     throw new Error('Token non trovato');
   }
   
-  await axios.post(
-    `${backendUrl}/roles/assign`,
-    { userId, role },
-    { headers: { Authorization: `Bearer ${token}` } }
-  );
+  await api.post(`/roles/assign`, { userId, role }, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
 };
 
 export const removeRole = async (
@@ -46,7 +46,7 @@ export const removeRole = async (
     throw new Error('Token non trovato');
   }
   
-  await axios.delete(`${backendUrl}/roles/remove`, {
+  await api.delete(`/roles/remove`, {
     headers: { Authorization: `Bearer ${token}` },
     data: { userId, role },
   });

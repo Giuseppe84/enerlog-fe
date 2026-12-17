@@ -1,230 +1,238 @@
 "use client"
-import { useMemo, useState } from "react"
-import { Circle, Euro, FileText, Flag, Phone, Plus, RefreshCw, Send, StickyNote, Users } from "lucide-react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+
+import { useMemo } from "react"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { createPracticeEvent } from "@/api/practices"
-import type { Practice, PracticeEvent, PracticeEventType } from "@/types/practices"
+  EVENT_SEVERITY_LABELS,
+  EVENT_SEVERITY_VALUES,
 
-type ItemType = PracticeEventType | "CREATED"
+  type EventFilters,
+  type EventItem,
+  type EventSeverity,
 
-const EVENT_TYPES: Record<ItemType, { label: string; icon: React.ElementType }> = {
-  NOTE: { label: "Nota", icon: StickyNote },
-  CALL: { label: "Telefonata", icon: Phone },
-  MEETING: { label: "Incontro", icon: Users },
-  DOCUMENT: { label: "Documento", icon: FileText },
-  SUBMISSION: { label: "Invio", icon: Send },
-  PAYMENT: { label: "Pagamento", icon: Euro },
-  STATUS_CHANGE: { label: "Cambio stato", icon: RefreshCw },
-  OTHER: { label: "Altro", icon: Circle },
-  CREATED: { label: "Creazione", icon: Flag },
+} from "@/types/event"
+import type { Practice } from "@/types/practices"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Calendar, Clock, Filter, Plus, Search, X } from "lucide-react"
+
+interface PracticeTimelineProps {
+  practice?: Practice
+  events: EventItem[]
+  loading?: boolean
+  filters?: EventFilters
+  onFiltersChange?: (next: EventFilters) => void
+  onAdded?: () => void
+  onOpenCreateEvent?: () => void
 }
 
-// Il cambio stato lo registra il server: non è selezionabile a mano
-const SELECTABLE: PracticeEventType[] = ["NOTE", "CALL", "MEETING", "DOCUMENT", "SUBMISSION", "PAYMENT", "OTHER"]
-
-const nowLocal = () => {
-  const d = new Date()
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset())
-  return d.toISOString().slice(0, 16)
+const SEVERITY_BADGE_CLASSES: Record<EventSeverity, string> = {
+  INFO: "bg-slate-100 text-slate-800 border-slate-300",
+  WARNING: "bg-amber-100 text-amber-900 border-amber-300",
+  CRITICAL: "bg-red-100 text-red-900 border-red-300",
+  SUCCESS: "bg-emerald-100 text-emerald-900 border-emerald-300",
 }
 
-const formatDate = (iso: string) =>
-  new Date(iso).toLocaleString("it-IT", { dateStyle: "medium", timeStyle: "short" })
-
-type Item = {
-  id: string
-  type: ItemType
-  title: string
-  description?: string | null
-  occurredAt: string
-  author?: string
+const SEVERITY_DOT_CLASSES: Record<EventSeverity, string> = {
+  INFO: "bg-slate-500 ring-slate-200",
+  WARNING: "bg-amber-500 ring-amber-200",
+  CRITICAL: "bg-red-500 ring-red-200",
+  SUCCESS: "bg-emerald-500 ring-emerald-200",
 }
 
-const authorName = (e: PracticeEvent) =>
-  e.createdBy ? `${e.createdBy.firstName ?? ""} ${e.createdBy.lastName ?? ""}`.trim() || undefined : undefined
+
+
+function formatEventDate(isoDate: string): string {
+  const d = new Date(isoDate)
+  if (Number.isNaN(d.getTime())) return isoDate
+  return new Intl.DateTimeFormat("it-IT", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(d)
+}
 
 export default function PracticeTimeline({
-  practice,
   events,
-  onAdded,
-}: {
-  practice: Practice
-  events: PracticeEvent[]
-  onAdded: () => Promise<void> | void
-}) {
-  const [open, setOpen] = useState(false)
-  const [type, setType] = useState<PracticeEventType>("NOTE")
-  const [title, setTitle] = useState("")
-  const [description, setDescription] = useState("")
-  const [occurredAt, setOccurredAt] = useState(nowLocal())
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const items: Item[] = useMemo(() => {
-    const list: Item[] = events.map((e) => ({
-      id: e.id,
-      type: e.type,
-      title: e.title,
-      description: e.description,
-      occurredAt: e.occurredAt,
-      author: authorName(e),
-    }))
-    list.push({ id: "created", type: "CREATED", title: "Pratica creata", occurredAt: practice.createdAt })
-    return list.sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime())
-  }, [events, practice.createdAt])
-
-  const reset = () => {
-    setType("NOTE")
-    setTitle("")
-    setDescription("")
-    setOccurredAt(nowLocal())
-    setError(null)
+  loading = false,
+  filters = {},
+  onFiltersChange,
+  onOpenCreateEvent,
+}: PracticeTimelineProps) {
+  const toggleSeverity = (sev: EventSeverity) => {
+    if (!onFiltersChange) return
+    onFiltersChange({
+      ...filters,
+      severity: filters.severity === sev ? undefined : sev,
+    })
   }
 
-  const submit = async () => {
-    if (!title.trim()) {
-      setError("Inserisci un titolo.")
-      return
-    }
-    setSaving(true)
-    setError(null)
-    try {
-      await createPracticeEvent(practice.id, {
-        type,
-        title: title.trim(),
-        description: description.trim() || undefined,
-        occurredAt: new Date(occurredAt).toISOString(),
-      })
-      await onAdded()
-      setOpen(false)
-      reset()
-    } catch (e) {
-      console.error(e)
-      setError("Impossibile salvare l'evento. Riprova.")
-    } finally {
-      setSaving(false)
-    }
+
+  const handleNameChange = (value: string) => {
+    if (!onFiltersChange) return
+    onFiltersChange({
+      ...filters,
+      name: value.trim() ? value : undefined,
+    })
+  }
+
+  const hasActiveFilters = useMemo(() => {
+    return Object.entries(filters).some(([key, val]) => {
+      if (key === "practiceId") return false
+      return val !== undefined && val !== null && String(val).trim() !== ""
+    })
+  }, [filters])
+
+  const handleResetFilters = () => {
+    if (!onFiltersChange) return
+    onFiltersChange(filters.practiceId ? { practiceId: filters.practiceId } : {})
   }
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-start justify-between space-y-0">
-        <div className="space-y-1.5">
-          <CardTitle>Timeline</CardTitle>
-          <CardDescription>Storia della pratica, dal più recente</CardDescription>
-        </div>
-        <Button size="sm" onClick={() => setOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" />
-          Aggiungi evento
-        </Button>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+        <CardTitle className="text-lg font-semibold flex items-center gap-2">
+          <Clock className="h-4 w-4 text-muted-foreground" />
+          Cronologia eventi ({events.length})
+        </CardTitle>
+        {onOpenCreateEvent && (
+          <Button size="sm" variant="outline" onClick={onOpenCreateEvent}>
+            <Plus className="h-4 w-4 mr-1" />
+            Nuovo evento
+          </Button>
+        )}
       </CardHeader>
-      <CardContent>
-        <ol className="relative ml-4 border-l">
-          {items.map((item) => {
-            const Icon = EVENT_TYPES[item.type]?.icon ?? Circle
-            return (
-              <li key={item.id} className="relative mb-6 ml-6 last:mb-0">
-                <span className="absolute -left-10 flex h-8 w-8 items-center justify-center rounded-full border bg-background">
-                  <Icon className="h-4 w-4 text-muted-foreground" />
-                </span>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="font-medium">{item.title}</p>
-                  <time className="text-xs text-muted-foreground">{formatDate(item.occurredAt)}</time>
-                </div>
-                {item.description && (
-                  <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{item.description}</p>
-                )}
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {EVENT_TYPES[item.type]?.label}
-                  {item.author ? `, ${item.author}` : ""}
-                </p>
-              </li>
-            )
-          })}
-        </ol>
-      </CardContent>
 
-      <Dialog
-        open={open}
-        onOpenChange={(o) => {
-          setOpen(o)
-          if (!o) reset()
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Nuovo evento</DialogTitle>
-            <DialogDescription>Registra un fatto rilevante nella storia della pratica.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label>Tipo</Label>
-                <Select value={type} onValueChange={(v) => setType(v as PracticeEventType)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SELECTABLE.map((k) => (
-                      <SelectItem key={k} value={k}>
-                        {EVENT_TYPES[k].label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="event-date">Data e ora</Label>
-                <Input
-                  id="event-date"
-                  type="datetime-local"
-                  value={occurredAt}
-                  onChange={(e) => setOccurredAt(e.target.value)}
-                />
-              </div>
+      <CardContent className="space-y-4">
+        {onFiltersChange && (
+          <div className="space-y-2.5 border-b pb-3">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span className="flex items-center gap-1">
+                <Filter className="h-3.5 w-3.5" />
+                Filtri rapidi
+              </span>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="inline-flex items-center gap-1 underline hover:text-foreground"
+                >
+                  <X className="h-3 w-3" />
+                  Reset filtri
+                </button>
+              )}
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="event-title">Titolo</Label>
+
+            <div className="relative">
+              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
               <Input
-                id="event-title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Es. Documentazione consegnata al cliente"
+                value={filters.name ?? ""}
+                onChange={(e) => handleNameChange(e.target.value)}
+                placeholder="Cerca evento per nome..."
+                className="h-8 pl-8 text-xs"
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="event-description">Dettagli (facoltativi)</Label>
-              <Textarea
-                id="event-description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
+
+            <div className="flex flex-wrap gap-1.5">
+              {EVENT_SEVERITY_VALUES.map((sev) => {
+                const active = filters.severity === sev
+                return (
+                  <button
+                    key={sev}
+                    type="button"
+                    onClick={() => toggleSeverity(sev)}
+                    className={`rounded-full border px-2 py-0.5 text-xs transition ${
+                      active
+                        ? "ring-2 ring-primary font-medium " + SEVERITY_BADGE_CLASSES[sev]
+                        : "opacity-80 hover:opacity-100 " + SEVERITY_BADGE_CLASSES[sev]
+                    }`}
+                  >
+                    {EVENT_SEVERITY_LABELS[sev]}
+                  </button>
+                )
+              })}
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)} disabled={saving}>
-              Annulla
-            </Button>
-            <Button onClick={submit} disabled={saving}>
-              {saving ? "Salvataggio…" : "Aggiungi evento"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        )}
+
+        {loading ? (
+          <p className="text-sm text-muted-foreground py-6 text-center">
+            Caricamento eventi...
+          </p>
+        ) : events.length === 0 ? (
+          <p className="text-sm text-muted-foreground py-6 text-center">
+            Nessun evento registrato per questa pratica.
+          </p>
+        ) : (
+          <div className="relative pl-6 space-y-5 before:content-[''] before:absolute before:left-[9px] before:top-2 before:bottom-2 before:w-[2px] before:bg-border">
+            {events.map((ev) => (
+              <div key={ev.id} className="relative">
+                <span
+                  className={`absolute -left-6 top-1.5 h-3 w-3 rounded-full ring-4 ${
+                    SEVERITY_DOT_CLASSES[ev.severity] ?? SEVERITY_DOT_CLASSES.INFO
+                  }`}
+                />
+
+                <div className="rounded-lg border p-3 space-y-1.5 bg-card">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="font-medium text-sm leading-snug">{ev.name}</div>
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Calendar className="h-3.5 w-3.5" />
+                      <span>{formatEventDate(ev.date)}</span>
+                    </div>
+                  </div>
+
+                  {ev.description && (
+                    <p className="text-xs text-muted-foreground whitespace-pre-line">
+                      {ev.description}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <Badge
+                      variant="outline"
+                      className={`text-[11px] font-normal ${
+                        SEVERITY_BADGE_CLASSES[ev.severity] ?? ""
+                      }`}
+                    >
+                      {EVENT_SEVERITY_LABELS[ev.severity] ?? ev.severity}
+                    </Badge>
+
+                
+
+                    {ev.eventType ? (
+                      <Badge
+                        variant="outline"
+                        className="text-[11px] font-normal"
+                        style={
+                          ev.eventType.color
+                            ? {
+                                borderColor: ev.eventType.color,
+                                color: ev.eventType.color,
+                              }
+                            : undefined
+                        }
+                      >
+                        {ev.eventType.name}
+                      </Badge>
+                    ) : (
+                      ev.type && (
+                        <Badge variant="secondary" className="text-[11px] font-normal">
+                          {ev.type}
+                        </Badge>
+                      )
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
     </Card>
   )
 }

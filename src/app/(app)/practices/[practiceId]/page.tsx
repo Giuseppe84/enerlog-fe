@@ -1,4 +1,5 @@
 "use client"
+
 import { AppSidebar } from "@/components/sidebar/app-sidebar"
 import {
   Breadcrumb,
@@ -17,27 +18,18 @@ import {
 import { useCallback, useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { useTranslation } from "react-i18next"
-import { Edit } from "lucide-react"
+import { Edit, Plus } from "lucide-react"
 
-import { fetchPracticeById, fetchPracticeEvents } from "@/api/practices"
-import type { Practice, PracticeEvent } from "@/types/practices"
+import { fetchPracticeById } from "@/api/practices"
+import { fetchPracticeEvents } from "@/api/events"
+import type { Practice } from "@/types/practices"
+import type { EventFilters, EventItem } from "@/types/event"
 import { Button } from "@/components/ui/button"
 import { CTPracticeDialog } from "@/components/forms/PracticeFormModal"
+import { CreateEventModal } from "@/components/forms/CreateEventModal"
 import PracticeDetailPage from "./PracticeDetail"
-import PracticeStatusCard, { CT_STATUS_LABELS, STATUS_LABELS } from "./PracticeStatusCard"
+import PracticeStatusCard, { STATUS_BG, STATUS_LABELS } from "./PracticeStatusCard"
 import PracticeTimeline from "./PracticeTimeline"
-
-const statusColors: Record<string, string> = {
-  DRAFT: "bg-gray-500",
-  PENDING: "bg-yellow-500",
-  APPROVED: "bg-green-500",
-  REJECTED: "bg-red-500",
-  // stati Conto Termico che non esistono come stato pratica
-  READY_TO_SUBMIT: "bg-blue-500",
-  SUBMITTED: "bg-blue-500",
-  UNDER_REVIEW: "bg-yellow-500",
-  PAID: "bg-green-700",
-}
 
 const typeLabels: Record<string, string> = {
   CONTO_TERMICO: "Conto Termico",
@@ -50,22 +42,46 @@ export default function Page() {
   const { practiceId } = useParams<{ practiceId: string }>()
 
   const [editOpen, setEditOpen] = useState(false)
+  const [createEventOpen, setCreateEventOpen] = useState(false)
   const [practice, setPractice] = useState<Practice | null>(null)
-  const [events, setEvents] = useState<PracticeEvent[]>([])
+  const [events, setEvents] = useState<EventItem[]>([])
+  const [eventFilters, setEventFilters] = useState<EventFilters>({})
   const [loading, setLoading] = useState(true)
+  const [eventsLoading, setEventsLoading] = useState(false)
 
   const loadPractice = useCallback(async () => {
+    if (!practiceId) return
     setPractice(await fetchPracticeById(practiceId))
   }, [practiceId])
 
-  const loadEvents = useCallback(async () => {
-    try {
-      setEvents(await fetchPracticeEvents(practiceId))
-    } catch (error) {
-      console.error("Errore nel caricamento degli eventi:", error)
-      setEvents([])
-    }
-  }, [practiceId])
+  const loadEvents = useCallback(
+    async (customFilters?: EventFilters) => {
+      if (!practiceId) return
+      setEventsLoading(true)
+      try {
+        const activeFilters: EventFilters = {
+          ...(customFilters ?? eventFilters),
+          practiceId,
+        }
+        const data = await fetchPracticeEvents(activeFilters)
+        setEvents(Array.isArray(data) ? data : [])
+      } catch (error) {
+        console.error("Errore nel caricamento degli eventi:", error)
+        setEvents([])
+      } finally {
+        setEventsLoading(false)
+      }
+    },
+    [practiceId, eventFilters]
+  )
+
+  const handleFiltersChange = useCallback(
+    async (nextFilters: EventFilters) => {
+      setEventFilters(nextFilters)
+      await loadEvents(nextFilters)
+    },
+    [loadEvents]
+  )
 
   // Ricarica pratica ed eventi (dopo un cambio di stato il server aggiunge un evento)
   const reload = useCallback(async () => {
@@ -74,15 +90,24 @@ export default function Page() {
 
   useEffect(() => {
     if (!practiceId) return
+    let active = true
+    setLoading(true)
+
     reload()
       .catch((error) => console.error("Errore nel caricamento dei dati:", error))
-      .finally(() => setLoading(false))
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
   }, [practiceId, reload])
 
   if (loading) {
     return (
       <div className="p-6 flex items-center justify-center min-h-96">
-        <p className="text-gray-500">{t("common.loading")}</p>
+        <p className="text-muted-foreground">{t("common.loading")}</p>
       </div>
     )
   }
@@ -100,10 +125,12 @@ export default function Page() {
     )
   }
 
-  const mainStatus = practice.ctPractice?.status ?? practice.status
-  const mainStatusLabel = practice.ctPractice
-    ? CT_STATUS_LABELS[mainStatus]
-    : STATUS_LABELS[mainStatus]
+  const mainStatus = practice.status
+  const mainStatusLabel = STATUS_LABELS[mainStatus]
+  const practiceClientId =
+    (practice as Practice & { clientId?: string; client?: { id?: string } }).clientId ??
+    (practice as Practice & { client?: { id?: string } }).client?.id ??
+    ""
 
   return (
     <SidebarProvider>
@@ -128,29 +155,48 @@ export default function Page() {
         </header>
 
         <div className="space-y-6 p-5">
-          <div className="flex justify-between items-center">
+          <div className="flex flex-wrap justify-between items-center gap-3">
             <div className="space-y-2">
               <h1 className="text-3xl font-bold">{practice.name}</h1>
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium text-white ${statusColors[mainStatus] ?? "bg-gray-500"}`}
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium text-white ${
+                    STATUS_BG[mainStatus] ?? "bg-gray-500"
+                  }`}
                 >
                   {mainStatusLabel ?? mainStatus}
                 </span>
-                <span className="text-muted-foreground">{typeLabels[practice.type] ?? practice.type}</span>
+                <span className="text-muted-foreground">
+                  {typeLabels[practice.type] ?? practice.type}
+                </span>
               </div>
             </div>
-            <Button onClick={() => setEditOpen(true)}>
-              <Edit className="mr-2 h-4 w-4" />
-              Modifica pratica
-            </Button>
+
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => setCreateEventOpen(true)}>
+                <Plus className="mr-2 h-4 w-4" />
+                Aggiungi evento
+              </Button>
+              <Button onClick={() => setEditOpen(true)}>
+                <Edit className="mr-2 h-4 w-4" />
+                Modifica pratica
+              </Button>
+            </div>
           </div>
 
           <PracticeStatusCard practice={practice} onChanged={reload} />
 
           <div className="grid gap-6 lg:grid-cols-5">
             <div className="lg:col-span-2">
-              <PracticeTimeline practice={practice} events={events} onAdded={loadEvents} />
+              <PracticeTimeline
+                practice={practice}
+                events={events}
+                loading={eventsLoading}
+                filters={eventFilters}
+                onFiltersChange={handleFiltersChange}
+                onAdded={() => loadEvents()}
+                onOpenCreateEvent={() => setCreateEventOpen(true)}
+              />
             </div>
             <div className="lg:col-span-3">
               <PracticeDetailPage practice={practice} />
@@ -161,7 +207,18 @@ export default function Page() {
             isOpen={editOpen}
             setIsOpen={setEditOpen}
             initialValues={practice}
-            setPractice={setPractice}
+            setPractice={(updated) => {
+              setPractice(updated)
+              loadEvents()
+            }}
+          />
+
+          <CreateEventModal
+            open={createEventOpen}
+            onOpenChange={setCreateEventOpen}
+            practiceId={practice.id}
+            clientId={practiceClientId}
+            onCreated={() => loadEvents()}
           />
         </div>
       </SidebarInset>
