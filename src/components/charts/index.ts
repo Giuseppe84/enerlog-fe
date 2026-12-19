@@ -1,4 +1,6 @@
 export * from "./types"
-export * from "./area-chart-card"
+export * from "./area-chart"
 export * from "./bar-list-card"
 export * from "./pie-chart-card"
+export * from "./trend-card"
+export * from "./monthly-bars-card"

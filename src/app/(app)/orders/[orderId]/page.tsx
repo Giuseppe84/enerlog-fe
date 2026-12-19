@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { MoreVertical, Pencil, Trash2 } from "lucide-react"
+import { ArrowLeft, MoreVertical, Pencil, Trash2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 import {
   SidebarInset,
   SidebarProvider,
@@ -21,6 +22,14 @@ import {
 } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -28,8 +37,11 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { Order } from "@/types/order"
 import { fetchOrderById } from "@/api/orders"
+// TODO: adatta al nome reale della funzione di eliminazione / aggiornamento se diverso
+import { deleteOrder } from "@/api/orders"
 
 import { OrderDetail } from "./OrderDetail"
+import { OrderWizardModal } from "../OrderWizardModal"
 
 export default function Page() {
   const { t } = useTranslation()
@@ -38,32 +50,52 @@ export default function Page() {
 
   const [order, setOrder] = useState<Order | null>(null)
   const [loading, setLoading] = useState(true)
-  // TODO: collega questi stati ai dialog di modifica / eliminazione
   const [editOpen, setEditOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+
+  const loadOrder = async (signal?: { cancelled: boolean }) => {
+    if (!orderId) return
+    setLoading(true)
+    try {
+      const data = await fetchOrderById(orderId)
+      if (!signal?.cancelled) setOrder(data)
+    } catch (error) {
+      console.error("Errore nel caricamento dell'ordine:", error)
+      if (!signal?.cancelled) setOrder(null)
+    } finally {
+      if (!signal?.cancelled) setLoading(false)
+    }
+  }
 
   useEffect(() => {
     if (!orderId) return
-    let cancelled = false
-    setLoading(true)
-
-    fetchOrderById(orderId)
-      .then((data) => !cancelled && setOrder(data))
-      .catch((error) => {
-        console.error("Errore nel caricamento dell'ordine:", error)
-        if (!cancelled) setOrder(null)
-      })
-      .finally(() => !cancelled && setLoading(false))
-
+    const state = { cancelled: false }
+    loadOrder(state)
     return () => {
-      cancelled = true
+      state.cancelled = true
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId])
+
+  const handleDelete = async () => {
+    if (!orderId) return
+    setIsDeleting(true)
+    try {
+      await deleteOrder(orderId)
+      toast.success("Ordine eliminato")
+      router.push("/orders")
+    } catch (error) {
+      console.error("Errore nell'eliminazione dell'ordine:", error)
+      toast.error("Impossibile eliminare l'ordine")
+      setIsDeleting(false)
+    }
+  }
 
   if (loading) {
     return (
       <div className="flex min-h-96 items-center justify-center p-6">
-        <p className="text-gray-500">{t("common.loading")}</p>
+        <p className="text-muted-foreground">{t("common.loading")}</p>
       </div>
     )
   }
@@ -72,7 +104,9 @@ export default function Page() {
     return (
       <div className="flex min-h-96 items-center justify-center p-6">
         <div className="text-center">
-          <p className="mb-4 text-lg font-medium text-red-600">{t("clientDetail.notFound")}</p>
+          <p className="mb-4 text-lg font-medium text-destructive">
+            {t("clientDetail.notFound")}
+          </p>
           <Button variant="default" onClick={() => router.back()}>
             {t("common.back")}
           </Button>
@@ -96,39 +130,86 @@ export default function Page() {
                 </BreadcrumbItem>
                 <BreadcrumbSeparator className="hidden md:block" />
                 <BreadcrumbItem>
-                  <BreadcrumbPage>{order.code}</BreadcrumbPage>
+                  <BreadcrumbPage>{order.code || `#${String(order.id).slice(0, 8)}`}</BreadcrumbPage>
                 </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
           </div>
         </header>
 
-        <div className="mx-auto w-full max-w-6xl p-6">
-          <OrderDetail
+        <div className="mx-auto w-full max-w-6xl space-y-6 p-6">
+          <div className="flex items-center justify-between gap-4">
+            <Button variant="outline" onClick={() => router.back()} className="gap-2">
+              <ArrowLeft className="h-4 w-4" />
+              {t("common.back")}
+            </Button>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="Azioni ordine">
+                  <MoreVertical className="h-5 w-5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setEditOpen(true)} className="gap-2">
+                  <Pencil className="h-4 w-4" />
+                  Modifica
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setDeleteOpen(true)}
+                  className="gap-2 text-destructive focus:text-destructive"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Elimina
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+
+          <OrderDetail order={order} />
+
+          {/* Modale modifica ordine */}
+          <OrderWizardModal
+            open={editOpen}
+            setOpen={setEditOpen}
+            onOpenChange={(open) => {
+              setEditOpen(open)
+              if (!open) loadOrder()
+            }}
             order={order}
-            actions={
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" aria-label="Azioni ordine">
-                    <MoreVertical className="h-5 w-5" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => setEditOpen(true)} className="gap-2">
-                    <Pencil className="h-4 w-4" />
-                    Modifica
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => setIsDeleting(true)}
-                    className="gap-2 text-red-600 focus:text-red-600"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    Elimina
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            }
           />
+
+          {/* Dialog conferma eliminazione */}
+          <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Elimina ordine</DialogTitle>
+                <DialogDescription>
+                  Sei sicuro di voler eliminare l&apos;ordine{" "}
+                  <strong>{order.code || `#${String(order.id).slice(0, 8)}`}</strong>?
+                  L&apos;operazione non può essere annullata.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setDeleteOpen(false)}
+                  disabled={isDeleting}
+                >
+                  Annulla
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={handleDelete}
+                  disabled={isDeleting}
+                >
+                  {isDeleting ? "Eliminazione..." : "Elimina"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </div>
       </SidebarInset>
     </SidebarProvider>

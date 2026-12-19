@@ -1,11 +1,13 @@
 "use client"
 
-import { useMemo, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
+import { useRouter } from "next/navigation"
 import {
   Banknote,
-  CalendarDays,
   CheckCircle2,
   ClipboardList,
+  ExternalLink,
+  Eye,
   FileSignature,
   FileText,
   Receipt,
@@ -14,7 +16,16 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   Table,
   TableBody,
@@ -23,8 +34,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { BarListCard, PieChartCard, type ChartSlice } from "@/components/charts"
 import type { Order } from "@/types/order"
 import { METHOD_LABELS } from "@/app/(app)/payments/page"
+
 // ---------------------------------------------------------------------------
 // Helper
 // ---------------------------------------------------------------------------
@@ -107,25 +120,6 @@ function StatusBadge({ label, tone }: { label: string; tone: Tone }) {
   )
 }
 
-function ProgressBar({ value, label }: { value: number; label: string }) {
-  const v = Math.min(100, Math.max(0, value))
-  return (
-    <div
-      role="progressbar"
-      aria-label={label}
-      aria-valuenow={Math.round(v)}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      className="h-2 w-full overflow-hidden rounded-full bg-muted"
-    >
-      <div
-        className={`h-full rounded-full transition-all ${v >= 100 ? "bg-green-600" : "bg-primary"}`}
-        style={{ width: `${v}%` }}
-      />
-    </div>
-  )
-}
-
 function Kpi({
   icon: Icon,
   label,
@@ -166,6 +160,113 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>
 }
 
+function PracticeDetailModal({
+  practice,
+  onClose,
+  onOpenDetail,
+}: {
+  practice: Row | null
+  onClose: () => void
+  onOpenDetail: (practice: Row) => void
+}) {
+  if (!practice) return null
+
+  const st = PRACTICE_STATUS[String(practice.status ?? "").toUpperCase()]
+  const overdue = isOverdue(practice)
+  const title = practice.name ?? practice.title ?? "Pratica"
+  const typeLabel = PRACTICE_TYPE[practice.type] ?? practice.type ?? practice.__group
+  const propertyText = practice.property
+    ? [practice.property.address, practice.property.city].filter(Boolean).join(", ") || "—"
+    : null
+
+  return (
+    <Dialog open={practice !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-h-[85vh] w-[calc(100vw-2rem)] max-w-lg flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="shrink-0 border-b px-6 py-4 pr-12 text-left">
+          <div className="flex min-w-0 items-start justify-between gap-2">
+            <DialogTitle className="min-w-0 flex-1 break-words leading-snug">
+              {title}
+            </DialogTitle>
+            {st && (
+              <div className="shrink-0">
+                <StatusBadge {...st} />
+              </div>
+            )}
+          </div>
+          <DialogDescription className="break-words">
+            {practice.code ? `Codice ${practice.code} · ` : ""}
+            {typeLabel}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-3">
+          <dl className="min-w-0 divide-y text-sm">
+            <div className="grid grid-cols-1 gap-1 py-2.5 sm:grid-cols-3 sm:gap-3">
+              <dt className="min-w-0 text-muted-foreground">Tipologia</dt>
+              <dd className="min-w-0 break-words font-medium sm:col-span-2">{typeLabel}</dd>
+            </div>
+            <div className="grid grid-cols-1 gap-1 py-2.5 sm:grid-cols-3 sm:gap-3">
+              <dt className="min-w-0 text-muted-foreground">Soggetto</dt>
+              <dd className="min-w-0 break-words font-medium sm:col-span-2">
+                {practice.subject ? personName(practice.subject) : "—"}
+              </dd>
+            </div>
+            {propertyText && (
+              <div className="grid grid-cols-1 gap-1 py-2.5 sm:grid-cols-3 sm:gap-3">
+                <dt className="min-w-0 text-muted-foreground">Immobile</dt>
+                <dd className="min-w-0 break-words sm:col-span-2">{propertyText}</dd>
+              </div>
+            )}
+            <div className="grid grid-cols-1 gap-1 py-2.5 sm:grid-cols-3 sm:gap-3">
+              <dt className="min-w-0 text-muted-foreground">Apertura</dt>
+              <dd className="min-w-0 sm:col-span-2">{fmtDate(practice.startDate)}</dd>
+            </div>
+            <div className="grid grid-cols-1 gap-1 py-2.5 sm:grid-cols-3 sm:gap-3">
+              <dt className="min-w-0 text-muted-foreground">Scadenza</dt>
+              <dd
+                className={`min-w-0 sm:col-span-2 ${overdue ? "font-medium text-red-600" : ""}`}
+              >
+                {fmtDate(practice.endDate)}
+                {overdue ? " (In ritardo)" : ""}
+              </dd>
+            </div>
+            {practice.amount != null && (
+              <div className="grid grid-cols-1 gap-1 py-2.5 sm:grid-cols-3 sm:gap-3">
+                <dt className="min-w-0 text-muted-foreground">Importo</dt>
+                <dd className="min-w-0 font-semibold sm:col-span-2">
+                  {eur(practice.amount)}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </div>
+
+        <DialogFooter className="shrink-0 flex-wrap gap-2 border-t bg-muted/20 px-6 py-3.5 sm:justify-between">
+          {practice.id ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                onClose()
+                onOpenDetail(practice)
+              }}
+              className="gap-1.5"
+            >
+              <ExternalLink className="h-4 w-4 shrink-0" />
+              <span className="truncate">Apri pagina pratica</span>
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button type="button" onClick={onClose}>
+            Chiudi
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Dashboard
 // ---------------------------------------------------------------------------
@@ -174,10 +275,14 @@ interface OrderDetailProps {
   order: Order
   /** Azioni da mostrare in alto a destra (es. menu Modifica / Elimina). */
   actions?: ReactNode
+  /** Callback opzionale per aprire la pagina dedicata di una pratica. */
+  onOpenPractice?: (practice: Row) => void
 }
 
-export function OrderDetail({ order, actions }: OrderDetailProps) {
+export function OrderDetail({ order, actions, onOpenPractice }: OrderDetailProps) {
+  const router = useRouter()
   const o = order as Order & Row
+  const [selectedPractice, setSelectedPractice] = useState<Row | null>(null)
 
   // Tutte le pratiche dell'ordine, con il gruppo di provenienza
   const practices = useMemo<Row[]>(
@@ -224,6 +329,27 @@ export function OrderDetail({ order, actions }: OrderDetailProps) {
   const status = ORDER_STATUS[o.status] ?? { label: o.status, tone: "gray" as Tone }
   const client = o.client as Row | undefined
 
+  const financialSlices: ChartSlice[] = [
+    { name: "Incassato", value: paid, color: "#10b981" },
+    { name: "Da saldare", value: remaining, color: "#f59e0b" },
+  ]
+
+  const progressItems: ChartSlice[] = [
+    { name: "Pratiche completate", value: Math.round(practicesPct * 10) / 10, color: "#2563eb" },
+    { name: "Incassato su totale", value: Math.round(paidPct * 10) / 10, color: "#10b981" },
+    { name: "Fatturato su totale", value: Math.round(invoicedPct * 10) / 10, color: "#8b5cf6" },
+  ]
+
+  const handleOpenPracticeDetail = (practice: Row) => {
+    if (onOpenPractice) {
+      onOpenPractice(practice)
+      return
+    }
+    if (practice.id) {
+      router.push(`/practices/${practice.id}`)
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Intestazione */}
@@ -240,69 +366,93 @@ export function OrderDetail({ order, actions }: OrderDetailProps) {
         {actions}
       </div>
 
-      {/* Indicatori */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi icon={Banknote} label="Totale ordine" value={eur(total)} hint={`${paidPct.toFixed(0)}% incassato`} />
-        <Kpi icon={CheckCircle2} label="Incassato" value={eur(paid)} hint={<StatusBadge {...payment} />} />
-        <Kpi
-          icon={Receipt}
-          label="Residuo da incassare"
-          value={eur(remaining)}
-          hint={remaining === 0 && total > 0 ? "Saldato" : undefined}
-        />
-        <Kpi
-          icon={ClipboardList}
-          label="Pratiche completate"
-          value={`${doneCount} / ${active.length}`}
-          hint={
-            overdueCount > 0 ? (
-              <span className="inline-flex items-center gap-1 text-red-600">
-                <TriangleAlert className="h-3 w-3" /> {overdueCount} in ritardo
-              </span>
-            ) : undefined
-          }
-        />
+      {/* Card unica riepilogo economico + KPI pratiche */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <Card className="lg:col-span-9">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Riepilogo economico ordine</CardTitle>
+            <CardDescription>
+              Totale ordine, quota incassata e residuo da saldare
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 items-center gap-6 md:grid-cols-12">
+            <div className="md:col-span-4">
+              <PieChartCard
+                title=""
+                data={financialSlices}
+                innerRadius={54}
+                outerRadius={78}
+                height={180}
+                emptyText="Nessun importo disponibile"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 md:col-span-8">
+              <div className="rounded-lg border p-4">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Totale ordine</span>
+                  <Banknote className="h-4 w-4 text-primary" />
+                </div>
+                <p className="mt-2 text-xl font-semibold">{eur(total)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {paidPct.toFixed(0)}% incassato
+                </p>
+              </div>
+
+              <div className="rounded-lg border p-4">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Incassato</span>
+                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                </div>
+                <p className="mt-2 text-xl font-semibold text-emerald-600">{eur(paid)}</p>
+                <div className="mt-1.5">
+                  <StatusBadge {...payment} />
+                </div>
+              </div>
+
+              <div className="rounded-lg border p-4">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Residuo</span>
+                  <Receipt className="h-4 w-4 text-amber-500" />
+                </div>
+                <p className="mt-2 text-xl font-semibold text-amber-600">{eur(remaining)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {remaining === 0 && total > 0 ? "Saldato" : "Da incassare"}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="lg:col-span-3">
+          <Kpi
+            icon={ClipboardList}
+            label="Pratiche completate"
+            value={`${doneCount} / ${active.length}`}
+            hint={
+              overdueCount > 0 ? (
+                <span className="inline-flex items-center gap-1 text-red-600">
+                  <TriangleAlert className="h-3 w-3" /> {overdueCount} in ritardo
+                </span>
+              ) : (
+                `${practicesPct.toFixed(0)}% completate`
+              )
+            }
+          />
+        </div>
       </div>
 
       {/* Avanzamento + cliente e date */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-base">Avanzamento</CardTitle>
-            <CardDescription>Stato di completamento, incasso e fatturazione dell&apos;ordine.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <div className="space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="font-medium">Pratiche</span>
-                <span className="text-muted-foreground">
-                  {doneCount} di {active.length} · {practicesPct.toFixed(0)}%
-                </span>
-              </div>
-              <ProgressBar value={practicesPct} label="Avanzamento pratiche" />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="font-medium">Pagamenti</span>
-                <span className="text-muted-foreground">
-                  {eur(paid)} di {eur(total)} · {paidPct.toFixed(0)}%
-                </span>
-              </div>
-              <ProgressBar value={paidPct} label="Avanzamento pagamenti" />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="font-medium">Fatturazione</span>
-                <span className="text-muted-foreground">
-                  {eur(invoicedTotal)} di {eur(total)} · {invoicedPct.toFixed(0)}%
-                </span>
-              </div>
-              <ProgressBar value={invoicedPct} label="Avanzamento fatturazione" />
-            </div>
-          </CardContent>
-        </Card>
+        <div className="lg:col-span-2">
+          <BarListCard
+            title="Avanzamento"
+            description="Stato di completamento, incasso e fatturazione dell'ordine (percentuali)."
+            items={progressItems}
+            total={100}
+            icon={ClipboardList}
+          />
+        </div>
 
         <Card>
           <CardHeader>
@@ -315,7 +465,7 @@ export function OrderDetail({ order, actions }: OrderDetailProps) {
               <InfoRow label="Cliente">{personName(client)}</InfoRow>
               {client?.email && <InfoRow label="Email">{client.email}</InfoRow>}
               {client?.phone && <InfoRow label="Telefono">{client.phone}</InfoRow>}
-              <Separator />
+              <div className="my-1 border-t" />
               <InfoRow label="Creato il">{fmtDate(o.createdAt)}</InfoRow>
               <InfoRow label="Aggiornato il">{fmtDate(o.updatedAt)}</InfoRow>
               <InfoRow label="Prima pratica dal">{fmtDate(firstStart)}</InfoRow>
@@ -332,6 +482,9 @@ export function OrderDetail({ order, actions }: OrderDetailProps) {
             <ClipboardList className="h-4 w-4" /> Pratiche associate
             <Badge variant="secondary">{practices.length}</Badge>
           </CardTitle>
+          <CardDescription>
+            Clicca su una pratica per aprirne il riepilogo o accedere alla pagina dedicata.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {practices.length === 0 ? (
@@ -346,6 +499,7 @@ export function OrderDetail({ order, actions }: OrderDetailProps) {
                   <TableHead>Stato</TableHead>
                   <TableHead>Scadenza</TableHead>
                   <TableHead className="text-right">Importo</TableHead>
+                  <TableHead className="w-10 text-right" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -353,7 +507,11 @@ export function OrderDetail({ order, actions }: OrderDetailProps) {
                   const st = PRACTICE_STATUS[String(p.status ?? "").toUpperCase()]
                   const overdue = isOverdue(p)
                   return (
-                    <TableRow key={p.id ?? i}>
+                    <TableRow
+                      key={p.id ?? i}
+                      className="cursor-pointer"
+                      onClick={() => setSelectedPractice(p)}
+                    >
                       <TableCell>
                         <div className="font-medium">{p.name ?? p.title ?? "Pratica"}</div>
                         {p.code && <div className="text-xs text-muted-foreground">{p.code}</div>}
@@ -368,13 +526,22 @@ export function OrderDetail({ order, actions }: OrderDetailProps) {
                         )}
                       </TableCell>
                       <TableCell>
-                        {st ? <StatusBadge {...st} /> : <span className="text-muted-foreground">{p.status ?? "—"}</span>}
+                        {st ? (
+                          <StatusBadge {...st} />
+                        ) : (
+                          <span className="text-muted-foreground">{p.status ?? "—"}</span>
+                        )}
                       </TableCell>
                       <TableCell className={overdue ? "font-medium text-red-600" : undefined}>
                         {fmtDate(p.endDate)}
                         {overdue && <div className="text-xs">In ritardo</div>}
                       </TableCell>
-                      <TableCell className="text-right">{p.amount != null ? eur(p.amount) : "—"}</TableCell>
+                      <TableCell className="text-right">
+                        {p.amount != null ? eur(p.amount) : "—"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Eye className="ml-auto h-4 w-4 text-muted-foreground" />
+                      </TableCell>
                     </TableRow>
                   )
                 })}
@@ -438,7 +605,9 @@ export function OrderDetail({ order, actions }: OrderDetailProps) {
                         {inv.status ? ` · ${inv.status}` : ""}
                       </div>
                     </div>
-                    <span className="shrink-0 font-medium">{eur(inv.totalAmount ?? inv.amount ?? inv.total)}</span>
+                    <span className="shrink-0 font-medium">
+                      {eur(inv.totalAmount ?? inv.amount ?? inv.total)}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -462,18 +631,26 @@ export function OrderDetail({ order, actions }: OrderDetailProps) {
               <dl className="space-y-2">
                 <InfoRow label="Numero">{quote.number ?? quote.code ?? "—"}</InfoRow>
                 <InfoRow label="Stato">{quote.status ?? "—"}</InfoRow>
-                <InfoRow label="Importo">{eur(quote.totalAmount ?? quote.amount ?? quote.total)}</InfoRow>
-                <InfoRow label="Data">{fmtDate(quote.issuedAt ?? quote.date ?? quote.createdAt)}</InfoRow>
-                {quote.validUntil && <InfoRow label="Valido fino al">{fmtDate(quote.validUntil)}</InfoRow>}
+                <InfoRow label="Importo">
+                  {eur(quote.totalAmount ?? quote.amount ?? quote.total)}
+                </InfoRow>
+                <InfoRow label="Data">
+                  {fmtDate(quote.issuedAt ?? quote.date ?? quote.createdAt)}
+                </InfoRow>
+                {quote.validUntil && (
+                  <InfoRow label="Valido fino al">{fmtDate(quote.validUntil)}</InfoRow>
+                )}
               </dl>
             )}
           </CardContent>
         </Card>
       </div>
+
+      <PracticeDetailModal
+        practice={selectedPractice}
+        onClose={() => setSelectedPractice(null)}
+        onOpenDetail={handleOpenPracticeDetail}
+      />
     </div>
   )
-}
-
-function Separator() {
-  return <div className="my-1 border-t" />
 }

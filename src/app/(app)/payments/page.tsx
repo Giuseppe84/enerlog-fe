@@ -1,4 +1,5 @@
-"use client";
+"use client"
+
 import { useState, useEffect, useMemo } from "react"
 import {
   SidebarInset,
@@ -27,7 +28,16 @@ import {
 } from "@/components/ui/table"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { Banknote, Clock, Receipt, RotateCcw, Search, UserPlus, Wallet } from "lucide-react"
+import {
+  Banknote,
+  Clock,
+  Receipt,
+  RotateCcw,
+  Search,
+  UserPlus,
+  Users,
+  Wallet,
+} from "lucide-react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import {
   ChartContainer,
@@ -43,12 +53,15 @@ import type { Payment } from "@/types/payment"
 import { fetchPayments } from "@/api/payments"
 
 import {
+  BarListCard,
+  TrendCard,
+  type ChartSlice,
+} from "@/components/charts"
+import {
   Kpi,
   ListModal,
   PERIODS,
   PeriodSelector,
-  RadialSummaryChart,
-  TrendCard,
   periodStart,
   type PeriodKey,
 } from "./chart-parts"
@@ -73,7 +86,9 @@ async function loadPayments(): Promise<Payment[]> {
 
   const first = await request(1)
   const lastPage = Math.min(first.pages, MAX_PAGES)
-  const rest = await Promise.all(Array.from({ length: Math.max(lastPage - 1, 0) }, (_, i) => request(i + 2)))
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(lastPage - 1, 0) }, (_, i) => request(i + 2))
+  )
   return [...first.items, ...rest.flatMap((r) => r.items)]
 }
 
@@ -160,20 +175,13 @@ const methodLabel = (key: string) => {
 // Configurazioni dei grafici
 // ---------------------------------------------------------------------------
 
-const statusConfig = {
-  completed: { label: "Completati", color: "#10b981" },
-  pending: { label: "In attesa", color: "#fbbf24" },
-  failed: { label: "Non riusciti", color: "#fb7185" },
-} satisfies ChartConfig
-
 const flowConfig = {
   income: { label: "Incassi", color: "#10b981" },
   refund: { label: "Rimborsi", color: "#fb7185" },
 } satisfies ChartConfig
 
-const methodChartConfig = {
-  amount: { label: "Incassato", color: "#6366f1" },
-} satisfies ChartConfig
+const METHOD_PALETTE = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899"]
+const CLIENT_PALETTE = ["#2563eb", "#14b8a6", "#f97316", "#8b5cf6", "#0ea5e9"]
 
 const compactEuro = new Intl.NumberFormat("it-IT", { notation: "compact", maximumFractionDigits: 1 })
 
@@ -288,11 +296,17 @@ export default function Page() {
 
     // Incassato per metodo di pagamento
     const methodMap = new Map<string, number>()
-    income.forEach((p) => methodMap.set(methodKey(p), (methodMap.get(methodKey(p)) ?? 0) + amountOf(p)))
-    const methods = [...methodMap.entries()]
+    income.forEach((p) =>
+      methodMap.set(methodKey(p), (methodMap.get(methodKey(p)) ?? 0) + amountOf(p))
+    )
+    const methods: ChartSlice[] = [...methodMap.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 6)
-      .map(([key, amount]) => ({ method: methodLabel(key), amount: Math.round(amount * 100) / 100 }))
+      .map(([key, amount], idx) => ({
+        name: methodLabel(key),
+        value: Math.round(amount * 100) / 100,
+        color: METHOD_PALETTE[idx % METHOD_PALETTE.length],
+      }))
 
     // Clienti con il maggior incassato netto
     const clientMap = new Map<string, { name: string; net: number; count: number }>()
@@ -304,6 +318,11 @@ export default function Page() {
       clientMap.set(key, c)
     })
     const topClients = [...clientMap.values()].sort((a, b) => b.net - a.net).slice(0, 5)
+    const topClientItems: ChartSlice[] = topClients.map((c, idx) => ({
+      name: c.name,
+      value: Math.max(Math.round(c.net * 100) / 100, 0),
+      color: CLIENT_PALETTE[idx % CLIENT_PALETTE.length],
+    }))
 
     return {
       label: config.description,
@@ -323,6 +342,7 @@ export default function Page() {
       monthly,
       methods,
       topClients,
+      topClientItems,
     }
   }, [payments, period])
 
@@ -337,15 +357,33 @@ export default function Page() {
   }, [stats.all, statusFilter, search])
 
   const modalMap: Record<Exclude<ModalKey, null>, { title: string; items: Payment[]; empty: string }> = {
-    completed: { title: "Pagamenti completati", items: stats.completed, empty: "Nessun pagamento completato nel periodo." },
-    pending: { title: "Pagamenti in attesa", items: stats.pending, empty: "Nessun pagamento in attesa nel periodo." },
-    failed: { title: "Pagamenti non riusciti", items: stats.failed, empty: "Nessun pagamento non riuscito nel periodo." },
-    income: { title: "Incassi", items: stats.income, empty: "Nessun incasso nel periodo." },
-    refund: { title: "Rimborsi", items: stats.refund, empty: "Nessun rimborso nel periodo." },
+    completed: {
+      title: "Pagamenti completati",
+      items: stats.completed,
+      empty: "Nessun pagamento completato nel periodo.",
+    },
+    pending: {
+      title: "Pagamenti in attesa",
+      items: stats.pending,
+      empty: "Nessun pagamento in attesa nel periodo.",
+    },
+    failed: {
+      title: "Pagamenti non riusciti",
+      items: stats.failed,
+      empty: "Nessun pagamento non riuscito nel periodo.",
+    },
+    income: {
+      title: "Incassi",
+      items: stats.income,
+      empty: "Nessun incasso nel periodo.",
+    },
+    refund: {
+      title: "Rimborsi",
+      items: stats.refund,
+      empty: "Nessun rimborso nel periodo.",
+    },
   }
   const modalData = modal ? modalMap[modal] : null
-
-  const maxClient = Math.max(1, ...stats.topClients.map((c) => Math.abs(c.net)))
 
   if (loading) {
     return (
@@ -361,6 +399,20 @@ export default function Page() {
     { key: "pending", label: "In attesa", count: stats.pending.length },
     { key: "failed", label: "Non riusciti", count: stats.failed.length },
   ]
+
+  const statusSlices: ChartSlice[] = [
+    { name: "Completati", value: stats.completed.length, color: "#10b981" },
+    { name: "In attesa", value: stats.pending.length, color: "#fbbf24" },
+    { name: "Non riusciti", value: stats.failed.length, color: "#fb7185" },
+  ]
+
+  const flowSlices: ChartSlice[] = [
+    { name: "Incassi", value: stats.incomeTotal, color: "#10b981" },
+    { name: "Rimborsi", value: stats.refundTotal, color: "#fb7185" },
+  ]
+
+  const methodTotal = sum(stats.methods.map((m) => m.value))
+  const topClientTotal = sum(stats.topClientItems.map((c) => c.value))
 
   return (
     <SidebarProvider>
@@ -385,19 +437,20 @@ export default function Page() {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-3xl font-bold tracking-tight">Pagamenti</h1>
-
               <p className="mt-1 text-sm text-muted-foreground">
                 Dal {fmtDate(stats.from)} · {stats.all.length} pagamenti nel periodo
               </p>
             </div>
             <PeriodSelector value={period} onChange={setPeriod} />
           </div>
-          <div aria-label="Nuovo pagamento" className="iflex flex-wrap items-end justify-between gap-4">
-            <Button onClick={() => router.push('/payments/new')} className="w-full sm:w-auto">
+
+          <div aria-label="Nuovo pagamento" className="flex flex-wrap items-end justify-between gap-4">
+            <Button onClick={() => router.push("/payments/new")} className="w-full sm:w-auto">
               <UserPlus className="mr-2 h-4 w-4" />
               Nuovo pagamento
             </Button>
           </div>
+
           {/* Indicatori */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Kpi
@@ -426,24 +479,13 @@ export default function Page() {
             />
           </div>
 
-          {/* Grafici radiali */}
+          {/* Grafici ad anello */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <TrendCard
               title="Stato dei pagamenti"
-              description="Completati, in attesa e non riusciti"
-              chart={
-                <RadialSummaryChart
-                  config={statusConfig}
-                  values={{
-                    completed: stats.completed.length,
-                    pending: stats.pending.length,
-                    failed: stats.failed.length,
-                  }}
-                  keys={["completed", "pending", "failed"]}
-                  centerValue={`${stats.completedPct}%`}
-                  centerLabel="completati"
-                />
-              }
+              description={`Completati al ${stats.completedPct}% · Completati, in attesa e non riusciti`}
+              slices={statusSlices}
+              emptyText="Nessun pagamento nel periodo"
               summary={
                 stats.all.length
                   ? `${stats.completed.length} su ${stats.all.length} pagamenti completati (${stats.label}).`
@@ -474,17 +516,9 @@ export default function Page() {
 
             <TrendCard
               title="Incassi e rimborsi"
-              description="Importi dei pagamenti completati"
-              chart={
-                <RadialSummaryChart
-                  config={flowConfig}
-                  values={{ income: stats.incomeTotal, refund: stats.refundTotal }}
-                  keys={["income", "refund"]}
-                  centerValue={`${stats.refundPct}%`}
-                  centerLabel="rimborsato"
-                  formatValue={eur}
-                />
-              }
+              description={`Rimborsato al ${stats.refundPct}% · Importi dei pagamenti completati`}
+              slices={flowSlices}
+              emptyText="Nessun importo nel periodo"
               summary={
                 stats.incomeTotal + stats.refundTotal > 0
                   ? `Incassi ${eur(stats.incomeTotal)}, rimborsi ${eur(stats.refundTotal)}: netto ${eur(stats.netTotal)}.`
@@ -513,7 +547,9 @@ export default function Page() {
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Andamento mensile</CardTitle>
-              <p className="text-sm text-muted-foreground">Incassi e rimborsi completati per mese ({stats.label})</p>
+              <p className="text-sm text-muted-foreground">
+                Incassi e rimborsi completati per mese ({stats.label})
+              </p>
             </CardHeader>
             <CardContent>
               {stats.income.length + stats.refund.length === 0 ? (
@@ -524,7 +560,13 @@ export default function Page() {
                 <ChartContainer config={flowConfig} className="h-64 w-full">
                   <BarChart accessibilityLayer data={stats.monthly}>
                     <CartesianGrid vertical={false} />
-                    <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={12} />
+                    <XAxis
+                      dataKey="label"
+                      tickLine={false}
+                      axisLine={false}
+                      tickMargin={8}
+                      minTickGap={12}
+                    />
                     <YAxis
                       tickLine={false}
                       axisLine={false}
@@ -553,8 +595,18 @@ export default function Page() {
                       }
                     />
                     <ChartLegend content={<ChartLegendContent />} />
-                    <Bar dataKey="income" fill="var(--color-income)" radius={[4, 4, 0, 0]} maxBarSize={28} />
-                    <Bar dataKey="refund" fill="var(--color-refund)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                    <Bar
+                      dataKey="income"
+                      fill="var(--color-income)"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={28}
+                    />
+                    <Bar
+                      dataKey="refund"
+                      fill="var(--color-refund)"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={28}
+                    />
                   </BarChart>
                 </ChartContainer>
               )}
@@ -563,91 +615,21 @@ export default function Page() {
 
           {/* Metodi e clienti */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Incassato per metodo</CardTitle>
-                <p className="text-sm text-muted-foreground">Solo incassi completati ({stats.label})</p>
-              </CardHeader>
-              <CardContent>
-                {stats.methods.length === 0 ? (
-                  <p className="py-10 text-center text-sm text-muted-foreground">Nessun incasso nel periodo.</p>
-                ) : (
-                  <ChartContainer
-                    config={methodChartConfig}
-                    className="w-full"
-                    style={{ height: Math.max(160, stats.methods.length * 44) }}
-                  >
-                    <BarChart accessibilityLayer data={stats.methods} layout="vertical" margin={{ left: 8 }}>
-                      <CartesianGrid horizontal={false} />
-                      <YAxis
-                        dataKey="method"
-                        type="category"
-                        tickLine={false}
-                        axisLine={false}
-                        width={100}
-                      />
-                      <XAxis type="number" hide />
-                      <ChartTooltip
-                        cursor={false}
-                        content={
-                          <ChartTooltipContent
-                            hideLabel
-                            formatter={(value, _name, item) => (
-                              <div className="flex w-full items-center justify-between gap-4">
-                                <span>{item?.payload?.method}</span>
-                                <span className="font-mono font-medium tabular-nums text-foreground">
-                                  {eur(Number(value))}
-                                </span>
-                              </div>
-                            )}
-                          />
-                        }
-                      />
-                      <Bar dataKey="amount" fill="var(--color-amount)" radius={4} maxBarSize={24} />
-                    </BarChart>
-                  </ChartContainer>
-                )}
-              </CardContent>
-            </Card>
+            <BarListCard
+              title="Incassato per metodo"
+              description={`Solo incassi completati (${stats.label})`}
+              items={stats.methods}
+              total={methodTotal}
+              icon={Wallet}
+            />
 
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Clienti principali</CardTitle>
-                <p className="text-sm text-muted-foreground">Incassato netto nel periodo ({stats.label})</p>
-              </CardHeader>
-              <CardContent>
-                {stats.topClients.length === 0 ? (
-                  <p className="py-10 text-center text-sm text-muted-foreground">Nessun pagamento completato.</p>
-                ) : (
-                  <ul className="space-y-4">
-                    {stats.topClients.map((c) => (
-                      <li key={c.name} className="space-y-1.5">
-                        <div className="flex items-baseline justify-between gap-3 text-sm">
-                          <span className="truncate font-medium">{c.name}</span>
-                          <span className="shrink-0 font-semibold">{eur(c.net)}</span>
-                        </div>
-                        <div
-                          role="progressbar"
-                          aria-label={`Incassato ${c.name}`}
-                          aria-valuenow={Math.round((Math.abs(c.net) / maxClient) * 100)}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          className="h-2 w-full overflow-hidden rounded-full bg-muted"
-                        >
-                          <div
-                            className="h-full rounded-full bg-primary"
-                            style={{ width: `${(Math.max(c.net, 0) / maxClient) * 100}%` }}
-                          />
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {c.count} {c.count === 1 ? "pagamento" : "pagamenti"}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
+            <BarListCard
+              title="Clienti principali"
+              description={`Incassato netto nel periodo (${stats.label})`}
+              items={stats.topClientItems}
+              total={topClientTotal}
+              icon={Users}
+            />
           </div>
 
           {/* Elenco pagamenti */}
@@ -668,10 +650,11 @@ export default function Page() {
                         setStatusFilter(chip.key)
                         setVisibleCount(25)
                       }}
-                      className={`rounded-full border px-3 py-1 text-sm transition-colors ${statusFilter === chip.key
+                      className={`rounded-full border px-3 py-1 text-sm transition-colors ${
+                        statusFilter === chip.key
                           ? "border-primary bg-primary text-primary-foreground"
                           : "hover:border-primary/50 hover:bg-muted/50"
-                        }`}
+                      }`}
                     >
                       {chip.label} · {chip.count}
                     </button>
@@ -693,7 +676,9 @@ export default function Page() {
             </CardHeader>
             <CardContent>
               {filtered.length === 0 ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">Nessun pagamento da mostrare.</p>
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  Nessun pagamento da mostrare.
+                </p>
               ) : (
                 <>
                   <Table>
@@ -759,7 +744,9 @@ export default function Page() {
           empty={modalData?.empty ?? ""}
           isEmpty={!modalData || modalData.items.length === 0}
         >
-          {modalData?.items.map((p) => <PaymentRow key={String(p.id)} payment={p} />)}
+          {modalData?.items.map((p) => (
+            <PaymentRow key={String(p.id)} payment={p} />
+          ))}
         </ListModal>
       </SidebarInset>
     </SidebarProvider>
