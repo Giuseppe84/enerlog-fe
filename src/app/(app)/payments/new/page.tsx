@@ -1,3 +1,4 @@
+
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import {
@@ -34,10 +35,12 @@ import { Check } from "lucide-react"
 
 import type { Client } from "@/types/client"
 import type { Order } from "@/types/order"
+import type { Invoice } from "@/types/invoice"
 import { ClientSelector } from "@/components/selectors/client-selector"
 // TODO: adatta ai nomi reali delle chiamate
 import { fetchOrders } from "@/api/orders"
 import { createOrUpdatePayment } from "@/api/payments"
+import { fetchInvoices, updateInvoice } from "@/api/invoices"
 
 // ---------------------------------------------------------------------------
 // Opzioni dei selettori (allinea i valori all'enum del backend)
@@ -57,7 +60,7 @@ const STATUSES = [
   { value: "PENDING", label: "In attesa" },
 ]
 
-const STEPS = ["Cliente", "Ordine", "Importo e data", "Dettagli"] as const
+const STEPS = ["Cliente", "Ordine", "Fatture", "Importo e data", "Dettagli"] as const
 
 const ORDER_STATUS_LABEL: Record<string, string> = {
   DRAFT: "Bozza",
@@ -100,6 +103,9 @@ const clientName = (c?: Client | null) => {
 
 const residualOf = (o: Order) => Math.max(num(o.totalAmount) - num(o.paidAmount), 0)
 
+const invoiceResidualOf = (i: Invoice) =>
+  Math.max(num(i.totalAmount) - num(i.paidAmount), 0)
+
 /** Estrae elementi e numero di pagine da { data: [...], meta: { pages } } (anche dentro una risposta axios). */
 const extractPage = (res: any): { items: Order[]; pages: number } => {
   const body = Array.isArray(res?.data?.data) ? res.data : res
@@ -118,11 +124,23 @@ async function loadUnpaidOrders(clientId: string): Promise<Order[]> {
 
   const first = await request(1)
   const lastPage = Math.min(first.pages, MAX_PAGES)
-  const rest = await Promise.all(Array.from({ length: Math.max(lastPage - 1, 0) }, (_, i) => request(i + 2)))
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(lastPage - 1, 0) }, (_, i) => request(i + 2)),
+  )
 
   // Sicurezza: tengo solo ordini del cliente, con residuo da incassare e non annullati
   return [...first.items, ...rest.flatMap((r) => r.items)].filter(
-    (o) => String(o.clientId) === String(clientId) && o.status !== "CANCELLED" && residualOf(o) > 0.005,
+    (o) =>
+      String(o.clientId) === String(clientId) &&
+      o.status !== "CANCELLED" &&
+      residualOf(o) > 0.005,
+  )
+}
+
+/** Fatture associate all'ordine selezionato */
+async function loadInvoices(orderId: string): Promise<Invoice[]> {
+  return fetchInvoices({ orderId }).then((invoices: Invoice[]) =>
+    invoices.filter((i) => String(i.orderId) === String(orderId)),
   )
 }
 
@@ -138,7 +156,11 @@ function Stepper({ step }: { step: number }) {
         const active = n === step
         const done = n < step
         return (
-          <li key={label} className="flex items-center gap-2" aria-current={active ? "step" : undefined}>
+          <li
+            key={label}
+            className="flex items-center gap-2"
+            aria-current={active ? "step" : undefined}
+          >
             <span
               className={`flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold ${
                 active
@@ -150,7 +172,13 @@ function Stepper({ step }: { step: number }) {
             >
               {done ? <Check className="h-3 w-3" /> : n}
             </span>
-            <span className={active ? "font-medium" : "hidden text-muted-foreground sm:inline"}>{label}</span>
+            <span
+              className={
+                active ? "font-medium" : "hidden text-muted-foreground sm:inline"
+              }
+            >
+              {label}
+            </span>
             {n < STEPS.length && <span className="h-px w-6 bg-border" />}
           </li>
         )
@@ -187,7 +215,9 @@ function OrderCard({
       aria-checked={selected}
       onClick={onSelect}
       className={`relative flex flex-col gap-3 rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-        selected ? "border-primary bg-primary/5" : "hover:border-primary/50 hover:bg-muted/50"
+        selected
+          ? "border-primary bg-primary/5"
+          : "hover:border-primary/50 hover:bg-muted/50"
       }`}
     >
       <div className="flex items-start justify-between gap-3">
@@ -201,10 +231,14 @@ function OrderCard({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Badge variant="secondary">{ORDER_STATUS_LABEL[order.status] ?? order.status}</Badge>
+          <Badge variant="secondary">
+            {ORDER_STATUS_LABEL[order.status] ?? order.status}
+          </Badge>
           <span
             className={`flex h-5 w-5 items-center justify-center rounded-full border ${
-              selected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"
+              selected
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-muted-foreground/40"
             }`}
           >
             {selected && <Check className="h-3.5 w-3.5" />}
@@ -220,7 +254,10 @@ function OrderCard({
         aria-valuemax={100}
         className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
       >
-        <div className="h-full rounded-full bg-emerald-500" style={{ width: `${paidPct}%` }} />
+        <div
+          className="h-full rounded-full bg-emerald-500"
+          style={{ width: `${paidPct}%` }}
+        />
       </div>
 
       <div className="flex items-end justify-between text-sm">
@@ -228,6 +265,61 @@ function OrderCard({
           Totale {eur(total)} · pagato {eur(paid)}
         </span>
         <span className="font-semibold">Residuo {eur(residualOf(order))}</span>
+      </div>
+    </button>
+  )
+}
+
+function InvoiceCard({
+  invoice,
+  selected,
+  onSelect,
+}: {
+  invoice: Invoice
+  selected: boolean
+  onSelect: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className={`relative flex flex-col gap-3 rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+        selected
+          ? "border-primary bg-primary/5"
+          : "hover:border-primary/50 hover:bg-muted/50"
+      }`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate font-medium">Fattura {invoice.fullNumber}</p>
+          <p className="text-xs text-muted-foreground">
+            {fmtDate(invoice.issueDate)}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Badge variant="secondary">{invoice.status}</Badge>
+          <span
+            className={`flex h-5 w-5 items-center justify-center rounded-full border ${
+              selected
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-muted-foreground/40"
+            }`}
+          >
+            {selected && <Check className="h-3.5 w-3.5" />}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex items-end justify-between text-sm">
+        <span className="text-muted-foreground">
+          Importo {eur(invoice.totalAmount)}
+        </span>
+        <span className="font-semibold">
+          Pagamento{" "}
+          {num(invoice.paidAmount) > 0 ? eur(invoice.paidAmount) : "Non pagata"}
+        </span>
       </div>
     </button>
   )
@@ -243,13 +335,16 @@ export default function NewPaymentPage() {
   const [step, setStep] = useState(1)
   const [saving, setSaving] = useState(false)
 
-  // Passo 1-2
+  // Passo 1-3
   const [client, setClient] = useState<Client | null>(null)
   const [orders, setOrders] = useState<Order[]>([])
+  const [invoices, setInvoices] = useState<Invoice[]>([])
   const [loadingOrders, setLoadingOrders] = useState(false)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [loadingInvoices, setLoadingInvoices] = useState(false)
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null)
 
-  // Passo 3-4
+  // Passo 4-5
   const [amount, setAmount] = useState("")
   const [amountTouched, setAmountTouched] = useState(false)
   const [date, setDate] = useState(todayISO)
@@ -261,7 +356,9 @@ export default function NewPaymentPage() {
 
   useEffect(() => {
     setOrders([])
-    setSelectedId(null)
+    setInvoices([])
+    setSelectedOrderId(null)
+    setSelectedInvoiceId(null)
     setAmountTouched(false)
     if (!clientId) return
 
@@ -280,17 +377,48 @@ export default function NewPaymentPage() {
   }, [clientId])
 
   // ---- Dati derivati ----
-  const selectedOrder = useMemo(() => orders.find((o) => o.id === selectedId) ?? null, [orders, selectedId])
-  const residual = selectedOrder ? round2(residualOf(selectedOrder)) : 0
+  const selectedOrder = useMemo(
+    () => orders.find((o) => o.id === selectedOrderId) ?? null,
+    [orders, selectedOrderId],
+  )
 
-  // Cambiando ordine l'importo torna al residuo del nuovo ordine
+  const selectedInvoice = useMemo(
+    () => invoices.find((i) => i.id === selectedInvoiceId) ?? null,
+    [invoices, selectedInvoiceId],
+  )
+
+  const invoiceResidual = selectedInvoice ? invoiceResidualOf(selectedInvoice) : null
+  const residual = round2(
+    invoiceResidual ?? (selectedOrder ? residualOf(selectedOrder) : 0),
+  )
+
+  // Cambiando ordine si resetta la fattura e l'importo torna al residuo del nuovo ordine
   const selectOrder = (id: string) => {
-    if (id === selectedId) return
-    setSelectedId(id)
+    if (id === selectedOrderId) return
+
+    setSelectedOrderId(id)
+    setSelectedInvoiceId(null)
+    setInvoices([])
+    setAmountTouched(false)
+    setLoadingInvoices(true)
+
+    loadInvoices(id)
+      .then((data) => setInvoices(data))
+      .catch((error) => {
+        console.error("Errore nel caricamento delle fatture:", error)
+        toast.error("Impossibile caricare le fatture dell'ordine")
+      })
+      .finally(() => setLoadingInvoices(false))
+  }
+
+  const selectInvoice = (id: string) => {
+    if (id === selectedInvoiceId) return
+
+    setSelectedInvoiceId(id)
     setAmountTouched(false)
   }
 
-  // Finché l'importo non viene modificato a mano, coincide con il residuo dell'ordine
+  // Finché l'importo non viene modificato a mano, coincide con il residuo di riferimento
   useEffect(() => {
     if (!amountTouched) setAmount(residual > 0 ? residual.toFixed(2) : "")
   }, [residual, amountTouched])
@@ -300,7 +428,7 @@ export default function NewPaymentPage() {
     amount === "" || !Number.isFinite(amountNum) || amountNum <= 0
       ? "Inserisci un importo maggiore di zero."
       : amountNum > residual + 0.005
-        ? `L'importo supera il residuo dell'ordine (${eur(residual)}).`
+        ? `L'importo supera il residuo ${selectedInvoice ? "della fattura" : "dell'ordine"} (${eur(residual)}).`
         : null
 
   const residualAfter = amountError ? residual : round2(residual - amountNum)
@@ -308,20 +436,27 @@ export default function NewPaymentPage() {
   const canProceed =
     (step === 1 && !!client) ||
     (step === 2 && !!selectedOrder) ||
-    (step === 3 && !amountError && !!date) ||
-    step === 4
+    (step === 3 && !!selectedInvoice) ||
+    (step === 4 && !amountError && !!date) ||
+    step === 5
 
   const methodLabel = METHODS.find((m) => m.value === method)?.label ?? method
   const statusLabel = STATUSES.find((s) => s.value === status)?.label ?? status
 
   const save = async () => {
-    if (!client || !selectedOrder || amountError || !date || !method || !status) return
+    if (
+      !client ||
+      !selectedOrder ||
+      !selectedInvoice ||
+      amountError ||
+      !date ||
+      !method ||
+      !status
+    )
+      return
     setSaving(true)
     try {
       // TODO: adatta il payload al contratto reale dell'API
-
-  
-
       await createOrUpdatePayment({
         clientId,
         date: new Date(`${date}T12:00:00`).toISOString(),
@@ -329,8 +464,18 @@ export default function NewPaymentPage() {
         isRefund: false,
         status,
         method,
-        orderId: selectedOrder.id ,
+        orderId: selectedOrder.id,
       } as any)
+
+      const nextInvoicePaid = round2(num(selectedInvoice.paidAmount) + amountNum)
+      const isInvoicePaid =
+        nextInvoicePaid >= num(selectedInvoice.totalAmount) - 0.005
+
+      await updateInvoice(selectedInvoice.id, {
+        paidAmount: nextInvoicePaid,
+        status: isInvoicePaid ? "PAID" : selectedInvoice.status,
+      } as any)
+
       toast.success("Pagamento registrato")
       router.push("/payments")
     } catch (error) {
@@ -347,7 +492,10 @@ export default function NewPaymentPage() {
         <header className="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
           <div className="flex items-center gap-2 px-4">
             <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+            <Separator
+              orientation="vertical"
+              className="mr-2 data-[orientation=vertical]:h-4"
+            />
             <Breadcrumb>
               <BreadcrumbList>
                 <BreadcrumbItem className="hidden md:block">
@@ -381,7 +529,9 @@ export default function NewPaymentPage() {
                   <div className="space-y-3">
                     <div>
                       <CardTitle className="text-base">Cliente</CardTitle>
-                      <CardDescription>Scegli il cliente che effettua il pagamento.</CardDescription>
+                      <CardDescription>
+                        Scegli il cliente che effettua il pagamento.
+                      </CardDescription>
                     </div>
                     {client && (
                       <p className="text-sm">
@@ -398,13 +548,15 @@ export default function NewPaymentPage() {
                     <div>
                       <CardTitle className="text-base">Ordine da pagare</CardTitle>
                       <CardDescription>
-                        Ordini di {clientName(client)} non pagati o pagati in parte. Ogni pagamento riguarda un solo
-                        ordine.
+                        Ordini di {clientName(client)} non pagati o pagati in parte.
+                        Ogni pagamento riguarda un solo ordine.
                       </CardDescription>
                     </div>
 
                     {loadingOrders ? (
-                      <p className="py-10 text-center text-sm text-muted-foreground">Caricamento ordini...</p>
+                      <p className="py-10 text-center text-sm text-muted-foreground">
+                        Caricamento ordini...
+                      </p>
                     ) : orders.length === 0 ? (
                       <p className="py-10 text-center text-sm text-muted-foreground">
                         Questo cliente non ha ordini da pagare.
@@ -419,7 +571,7 @@ export default function NewPaymentPage() {
                           <OrderCard
                             key={o.id}
                             order={o}
-                            selected={o.id === selectedId}
+                            selected={o.id === selectedOrderId}
                             onSelect={() => selectOrder(o.id)}
                           />
                         ))}
@@ -428,22 +580,77 @@ export default function NewPaymentPage() {
                   </div>
                 )}
 
-                {/* 3. Importo e data */}
-                {step === 3 && (
+                {/* 3. Fattura */}
+                {step === 3 && selectedOrder && (
+                  <div className="space-y-4">
+                    <div>
+                      <CardTitle className="text-base">
+                        Fatture dell&apos;ordine
+                      </CardTitle>
+                      <CardDescription>
+                        Fatture associate all&apos;ordine selezionato. Ogni pagamento
+                        riguarda una sola fattura.
+                      </CardDescription>
+                    </div>
+
+                    {loadingInvoices ? (
+                      <p className="py-10 text-center text-sm text-muted-foreground">
+                        Caricamento fatture...
+                      </p>
+                    ) : invoices.length === 0 ? (
+                      <p className="py-10 text-center text-sm text-muted-foreground">
+                        Nessuna fattura associata a questo ordine.
+                      </p>
+                    ) : (
+                      <div
+                        role="radiogroup"
+                        aria-label="Fattura da pagare"
+                        className="grid max-h-[28rem] grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2"
+                      >
+                        {invoices.map((i) => (
+                          <InvoiceCard
+                            key={i.id}
+                            invoice={i}
+                            selected={i.id === selectedInvoiceId}
+                            onSelect={() => selectInvoice(i.id)}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 4. Importo e data */}
+                {step === 4 && (
                   <div className="space-y-5">
                     <div>
                       <CardTitle className="text-base">Importo e data</CardTitle>
                       <CardDescription>
-                        L&apos;importo parte dal residuo dell&apos;ordine e puoi modificarlo.
+                        L&apos;importo parte dal residuo{" "}
+                        {selectedInvoice ? "della fattura" : "dell'ordine"} e puoi
+                        modificarlo.
                       </CardDescription>
                     </div>
 
                     {selectedOrder && (
-                      <div className="flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
-                        <span className="font-medium">Ordine {selectedOrder.code}</span>
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
+                        <span className="font-medium">
+                          Ordine {selectedOrder.code}
+                          {selectedInvoice
+                            ? ` · Fattura ${selectedInvoice.fullNumber}`
+                            : ""}
+                        </span>
                         <span className="text-muted-foreground">
-                          totale {eur(selectedOrder.totalAmount)} · residuo{" "}
-                          <strong className="text-foreground">{eur(residual)}</strong>
+                          totale{" "}
+                          {eur(
+                            selectedInvoice
+                              ? selectedInvoice.totalAmount
+                              : selectedOrder.totalAmount,
+                          )}{" "}
+                          · residuo{" "}
+                          <strong className="text-foreground">
+                            {eur(residual)}
+                          </strong>
                         </span>
                       </div>
                     )}
@@ -469,7 +676,10 @@ export default function NewPaymentPage() {
                             {amountError}
                           </p>
                         ) : (
-                          <p className="text-xs text-muted-foreground">Residuo dell&apos;ordine: {eur(residual)}</p>
+                          <p className="text-xs text-muted-foreground">
+                            Residuo {selectedInvoice ? "della fattura" : "dell'ordine"}:{" "}
+                            {eur(residual)}
+                          </p>
                         )}
                         {amountTouched && (
                           <Button
@@ -486,27 +696,41 @@ export default function NewPaymentPage() {
 
                       <div className="space-y-2">
                         <Label htmlFor="pay-date">Data del pagamento *</Label>
-                        <Input id="pay-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-                        {date === todayISO() && <p className="text-xs text-muted-foreground">Oggi</p>}
+                        <Input
+                          id="pay-date"
+                          type="date"
+                          value={date}
+                          onChange={(e) => setDate(e.target.value)}
+                        />
+                        {date === todayISO() && (
+                          <p className="text-xs text-muted-foreground">Oggi</p>
+                        )}
                       </div>
                     </div>
                   </div>
                 )}
 
-                {/* 4. Dettagli */}
-                {step === 4 && (
+                {/* 5. Dettagli */}
+                {step === 5 && (
                   <div className="space-y-5">
                     <div>
                       <CardTitle className="text-base">Dettagli</CardTitle>
-                      <CardDescription>Imposta metodo e stato, poi controlla il riepilogo e salva.</CardDescription>
+                      <CardDescription>
+                        Imposta metodo e stato, poi controlla il riepilogo e salva.
+                      </CardDescription>
                     </div>
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div className="space-y-2">
                         <Label htmlFor="pay-method">Metodo di pagamento *</Label>
-                        <Select value={method} onValueChange={(v) => setMethod(v ?? "")}>
+                        <Select
+                          value={method}
+                          onValueChange={(v) => setMethod(v ?? "")}
+                        >
                           <SelectTrigger id="pay-method" className="w-full">
-                            <SelectValue placeholder="Seleziona un metodo">{methodLabel}</SelectValue>
+                            <SelectValue placeholder="Seleziona un metodo">
+                              {methodLabel}
+                            </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
                             <SelectGroup>
@@ -522,9 +746,14 @@ export default function NewPaymentPage() {
 
                       <div className="space-y-2">
                         <Label htmlFor="pay-status">Stato *</Label>
-                        <Select value={status} onValueChange={(v) => setStatus(v ?? "")}>
+                        <Select
+                          value={status}
+                          onValueChange={(v) => setStatus(v ?? "")}
+                        >
                           <SelectTrigger id="pay-status" className="w-full">
-                            <SelectValue placeholder="Seleziona uno stato">{statusLabel}</SelectValue>
+                            <SelectValue placeholder="Seleziona uno stato">
+                              {statusLabel}
+                            </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
                             <SelectGroup>
@@ -541,15 +770,26 @@ export default function NewPaymentPage() {
 
                     <div className="rounded-lg border p-4">
                       <dl className="space-y-2">
-                        <SummaryRow label="Ordine">{selectedOrder ? `Ordine ${selectedOrder.code}` : "—"}</SummaryRow>
+                        <SummaryRow label="Ordine">
+                          {selectedOrder ? `Ordine ${selectedOrder.code}` : "—"}
+                        </SummaryRow>
+                        <SummaryRow label="Fattura">
+                          {selectedInvoice
+                            ? `Fattura ${selectedInvoice.fullNumber}`
+                            : "—"}
+                        </SummaryRow>
                         <SummaryRow label="Residuo attuale">{eur(residual)}</SummaryRow>
                         <SummaryRow label="Importo del pagamento">
-                          <span className="text-emerald-600">{amountError ? "—" : eur(amountNum)}</span>
+                          <span className="text-emerald-600">
+                            {amountError ? "—" : eur(amountNum)}
+                          </span>
                         </SummaryRow>
                         <Separator />
                         <SummaryRow label="Residuo dopo il pagamento">
                           {residualAfter <= 0.005 && !amountError ? (
-                            <Badge variant="secondary">Ordine saldato</Badge>
+                            <Badge variant="secondary">
+                              {selectedInvoice ? "Fattura saldata" : "Ordine saldato"}
+                            </Badge>
                           ) : (
                             eur(residualAfter)
                           )}
@@ -562,21 +802,39 @@ export default function NewPaymentPage() {
                 {/* Navigazione */}
                 <div className="flex justify-between border-t pt-4">
                   {step === 1 ? (
-                    <Button type="button" variant="ghost" onClick={() => router.push("/payments")} disabled={saving}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => router.push("/payments")}
+                      disabled={saving}
+                    >
                       Annulla
                     </Button>
                   ) : (
-                    <Button type="button" variant="ghost" onClick={() => setStep((s) => s - 1)} disabled={saving}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setStep((s) => s - 1)}
+                      disabled={saving}
+                    >
                       Indietro
                     </Button>
                   )}
 
                   {step < STEPS.length ? (
-                    <Button type="button" disabled={!canProceed} onClick={() => setStep((s) => s + 1)}>
+                    <Button
+                      type="button"
+                      disabled={!canProceed}
+                      onClick={() => setStep((s) => s + 1)}
+                    >
                       Avanti
                     </Button>
                   ) : (
-                    <Button type="button" onClick={save} disabled={saving || !!amountError || !date}>
+                    <Button
+                      type="button"
+                      onClick={save}
+                      disabled={saving || !!amountError || !date}
+                    >
                       {saving ? "Salvataggio..." : "Salva pagamento"}
                     </Button>
                   )}
@@ -591,12 +849,25 @@ export default function NewPaymentPage() {
               </CardHeader>
               <CardContent>
                 <dl className="space-y-3">
-                  <SummaryRow label="Cliente">{client ? clientName(client) : "—"}</SummaryRow>
-                  <SummaryRow label="Ordine">{selectedOrder ? selectedOrder.code : "—"}</SummaryRow>
-                  <SummaryRow label="Residuo">{selectedOrder ? eur(residual) : "—"}</SummaryRow>
+                  <SummaryRow label="Cliente">
+                    {client ? clientName(client) : "—"}
+                  </SummaryRow>
+                  <SummaryRow label="Ordine">
+                    {selectedOrder ? selectedOrder.code : "—"}
+                  </SummaryRow>
+                  <SummaryRow label="Fattura">
+                    {selectedInvoice ? selectedInvoice.fullNumber : "—"}
+                  </SummaryRow>
+                  <SummaryRow label="Residuo">
+                    {selectedOrder ? eur(residual) : "—"}
+                  </SummaryRow>
                   <Separator />
-                  <SummaryRow label="Importo">{amount && !amountError ? eur(amountNum) : "—"}</SummaryRow>
-                  <SummaryRow label="Data">{date ? fmtDate(`${date}T12:00:00`) : "—"}</SummaryRow>
+                  <SummaryRow label="Importo">
+                    {amount && !amountError ? eur(amountNum) : "—"}
+                  </SummaryRow>
+                  <SummaryRow label="Data">
+                    {date ? fmtDate(`${date}T12:00:00`) : "—"}
+                  </SummaryRow>
                   {step >= 4 && (
                     <>
                       <SummaryRow label="Metodo">{methodLabel}</SummaryRow>

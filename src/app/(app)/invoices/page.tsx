@@ -5,6 +5,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import Link from "next/link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 // Adatta al tuo service: GET /invoices?from=YYYY-MM-DD&to=YYYY-MM-DD
 import { fetchInvoices } from "@/api/invoices";
@@ -244,7 +245,9 @@ const rows = [...invoices]
             <TableBody>
               {rows.map((i) => (
                 <TableRow key={i.id}>
-                  <TableCell className="font-medium">{i.fullNumber}</TableCell>
+                  <TableCell className="font-medium">
+  <Link href={`/invoices/${i.id}`} className="underline-offset-4 hover:underline">{i.fullNumber}</Link>
+</TableCell>
                   <TableCell>{new Date(i.issueDate).toLocaleDateString("it-IT")}</TableCell>
                   <TableCell>{clientName(i)}</TableCell>
                   <TableCell>{t(`invoices.status.${i.status}`, STATUS_LABELS[i.status] ?? i.status)}</TableCell>
