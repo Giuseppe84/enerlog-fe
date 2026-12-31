@@ -58,14 +58,29 @@ type ClientFilterType = "all" | "business" | "private"
 
 const EMPTY_CLIENT: Client = {
   id: "",
+  type: "PHYSICAL",
   firstName: "",
   lastName: "",
   taxCode: "",
-  vatNumber: "",
   email: "",
   phone: "",
-  createdAt: "",
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
 }
+
+const isLegalClient = (client: Client): client is Extract<Client, { type: "LEGAL" }> =>
+  client.type === "LEGAL"
+
+const getClientDisplayName = (client: Client): string => {
+  if (isLegalClient(client)) {
+    return client.companyName || `${client.firstName ?? ""} ${client.lastName ?? ""}`.trim() || "Azienda"
+  }
+  return `${client.firstName ?? ""} ${client.lastName ?? ""}`.trim() || "Cliente"
+}
+const getClientVatNumber = (client: Client): string =>
+  isLegalClient(client) ? (client.vatNumber ?? "") : ""
+
+
 
 export default function Page() {
   const { t } = useTranslation()
@@ -123,6 +138,7 @@ export default function Page() {
     handleDeleteCancel()
   }
 
+  
   // Metriche per la dashboard
   const stats = useMemo(() => {
     const now = new Date()
@@ -135,7 +151,7 @@ export default function Page() {
     let withContacts = 0
 
     clients.forEach((c) => {
-      const isBusiness = Boolean(c.vatNumber && c.vatNumber.trim() !== "")
+      const isBusiness = Boolean(getClientVatNumber(c) && getClientVatNumber(c).trim() !== "")
       if (isBusiness) businessCount++
       else privateCount++
 
@@ -186,7 +202,7 @@ export default function Page() {
     const query = searchTerm.trim().toLowerCase()
 
     return clients.filter((client) => {
-      const isBusiness = Boolean(client.vatNumber && client.vatNumber.trim() !== "")
+      const isBusiness = Boolean(getClientVatNumber(client) && getClientVatNumber(client).trim() !== "")
 
       if (filterType === "business" && !isBusiness) return false
       if (filterType === "private" && isBusiness) return false
@@ -198,21 +214,21 @@ export default function Page() {
         (client.lastName?.toLowerCase() ?? "").includes(query) ||
         (client.email?.toLowerCase() ?? "").includes(query) ||
         (client.taxCode?.toLowerCase() ?? "").includes(query) ||
-        (client.vatNumber?.toLowerCase() ?? "").includes(query)
+        (getClientVatNumber(client)?.toLowerCase() ?? "").includes(query)
       )
     })
   }, [clients, searchTerm, filterType])
 
-  const formatDate = (dateStr?: string) => {
-    if (!dateStr) return "Data n/d"
-    const d = new Date(dateStr)
-    if (isNaN(d.getTime())) return "Data n/d"
-    return d.toLocaleDateString("it-IT", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    })
-  }
+const formatDate = (dateValue?: string | Date | null) => {
+  if (!dateValue) return "Data n/d"
+  const d = dateValue instanceof Date ? dateValue : new Date(dateValue)
+  if (Number.isNaN(d.getTime())) return "Data n/d"
+  return d.toLocaleDateString("it-IT", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  })
+}
 
   const getInitials = (client: Client) => {
     const f = client.firstName?.[0] ?? ""
@@ -472,7 +488,7 @@ export default function Page() {
                     <div className="space-y-4">
                       {recentClients.map((client) => {
                         const isBusiness = Boolean(
-                          client.vatNumber && client.vatNumber.trim() !== ""
+                          getClientVatNumber(client) && getClientVatNumber(client).trim() !== ""
                         )
                         return (
                           <div
@@ -494,7 +510,7 @@ export default function Page() {
                                   {isBusiness ? "Azienda" : "Privato"}
                                 </Badge>
                               </div>
-                              <p className="text-xs text-muted-foreground">
+                             client.createdAt&&  <p className="text-xs text-muted-foreground">
                                 {formatDate(client.createdAt)}
                               </p>
                               {(client.email || client.phone) && (

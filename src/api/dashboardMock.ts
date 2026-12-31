@@ -1,9 +1,5 @@
-import { 
-  DashboardKPIResponse, 
-  RevenueChartResponse, 
-  RecentWorksResponse, 
-  PendingPaymentsResponse 
-} from './dashboard';
+
+import type {  DashboardKPIResponse,RevenueChartResponse,RecentWork ,RecentWorksResponse, PendingPayment, PendingPaymentsResponse} from '@/types/dashboard';
 
 // Mock data per la dashboard
 export const mockKPIData: DashboardKPIResponse = {

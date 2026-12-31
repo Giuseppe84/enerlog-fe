@@ -19,7 +19,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 
 // 🔁 tipi (adatta se necessario)
-import type { SubjectInput } from "@/types/subject"
+import type { Subject } from "@/types/subject"
 
 // 🔁 funzione che già hai
 import { fetchAvatar } from "@/api/clients"
@@ -30,24 +30,23 @@ import { useRouter } from "next/navigation";
 /* -------------------------------------------------------
    Cache avatar (globale al file)
 ------------------------------------------------------- */
-const avatarCache = new Map<string, string>()
+const avatarCache = new Map<string, string | null>()
 
-const fetchCachedAvatar = async (clientId: string) => {
+const fetchCachedAvatar = async (clientId: string): Promise<string | null> => {
   if (avatarCache.has(clientId)) {
-    return avatarCache.get(clientId)!
+    return avatarCache.get(clientId) ?? null
   }
 
   const url = await fetchAvatar(clientId)
   avatarCache.set(clientId, url)
   return url
 }
-
 /* -------------------------------------------------------
    Card singolo Subject
 ------------------------------------------------------- */
-const SubjectItem = ({ subject }: { subject: SubjectInput }) => {
+const SubjectItem = ({ subject }: { subject: Subject }) => {
 
-  const [clientAvatars, setClientAvatars] = useState<Record<string, string>>({})
+ const [clientAvatars, setClientAvatars] = useState<Record<string, string | null>>({})
   const router = useRouter();
   
   useEffect(() => {
@@ -56,9 +55,10 @@ const SubjectItem = ({ subject }: { subject: SubjectInput }) => {
 
       try {
         const results = await Promise.all(
-          subject.clients.map(async (item) => {
-            const clientId = item.client.id
+          subject.clients?.map(async (item) => {
+            const clientId = item.client.clientId
             const avatarUrl = await fetchCachedAvatar(clientId)
+            
             return [clientId, avatarUrl] as const
           })
         )
@@ -97,21 +97,21 @@ const SubjectItem = ({ subject }: { subject: SubjectInput }) => {
           </Badge>
 
           {/* Avatar clienti */}
-          {subject.clients?.length > 0 && (
+         {(subject.clients?.length ?? 0) > 0 && (
             <TooltipProvider>
               <div className="pt-2 flex -space-x-2">
-                {subject.clients.map((item) => {
+                {subject.clients?.map((item) => {
                   const client = item.client
-                  const avatarUrl = clientAvatars[client.id]
+                  const avatarUrl = clientAvatars[client.clientId]
 
                   return (
-                    <Tooltip key={client.id}>
+                    <Tooltip key={client.clientId}>
                       <TooltipTrigger asChild>
                         <Avatar
                           className="h-8 w-8 ring-2 ring-background grayscale hover:grayscale-0 transition"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <AvatarImage src={avatarUrl} />
+                         {avatarUrl&& <AvatarImage src={avatarUrl} />}
                           <AvatarFallback className="text-[10px]">
                             {client.firstName?.[0] ??
                               client.companyName?.[0]}

@@ -10,7 +10,7 @@ import CodiceFiscale from "codice-fiscale-js";
 import { format } from "date-fns";
 import { Calendar as CalendarIcon, ArrowLeft, Building2, User } from "lucide-react";
 import { toast } from "sonner";
-
+import type { Client, ClientPayload } from "@/types/client";
 import {
   SidebarInset,
   SidebarProvider,
@@ -188,10 +188,19 @@ export default function NewClientPage({ initialClient = null }: NewClientPagePro
   const onSubmit: SubmitHandler<ClientFormValues> = async (values) => {
     setSaving(true);
     try {
-      const payload = {
+
+
+      const basePayload = {
         ...values,
         id: initialClient?.id ?? values.id,
       };
+
+      const payload: ClientPayload =
+        values.type === "LEGAL"
+          ? { ...basePayload, type: "LEGAL" }
+          : { ...basePayload, type: "PHYSICAL" };
+
+
       const saved = await createOrUpdateClient(payload);
 
       toast.success(t("clients.success.saved"), {
@@ -213,7 +222,7 @@ export default function NewClientPage({ initialClient = null }: NewClientPagePro
     personType === "LEGAL"
       ? watchedValues.companyName || "Nuova azienda"
       : [watchedValues.lastName, watchedValues.firstName].filter(Boolean).join(" ") ||
-        "Nuovo cliente";
+      "Nuovo cliente";
 
   return (
     <SidebarProvider>
@@ -395,9 +404,8 @@ export default function NewClientPage({ initialClient = null }: NewClientPagePro
                                     <Button
                                       type="button"
                                       variant="outline"
-                                      className={`w-full justify-start ${
-                                        fieldState.error ? "border-destructive" : ""
-                                      }`}
+                                      className={`w-full justify-start ${fieldState.error ? "border-destructive" : ""
+                                        }`}
                                     >
                                       {field.value
                                         ? format(new Date(field.value), "yyyy-MM-dd")

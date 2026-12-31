@@ -22,12 +22,12 @@ import {
 /* -------------------------------------------------------
    Cache avatar (globale al file)
 ------------------------------------------------------- */
-const avatarCache = new Map<string, string>()
+const avatarCache = new Map<string, string | null>()
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-const fetchCachedAvatar = async (clientId: string) => {
+const fetchCachedAvatar = async (clientId: string): Promise<string | null> => {
   if (avatarCache.has(clientId)) {
-    return avatarCache.get(clientId)!
+    return avatarCache.get(clientId) ?? null
   }
 
   const url = await fetchAvatar(clientId)
@@ -65,7 +65,7 @@ const ClientItem = ({ client }: { client: Client }) => {
       </TableCell>
       <TableCell>
         <div className="font-semibold truncate">
-          {clientName || client.companyName}
+         {clientName}
         </div>
       </TableCell>
       <TableCell>

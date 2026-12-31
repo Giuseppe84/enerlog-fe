@@ -8,7 +8,9 @@ export type SubjectsResponse = {
   };
 };
 
-export type ClientSubject={   client: {
+export type ClientSubject={   
+  client: {
+          clientId: string;
             firstName?: string;
             lastName?: string;
             avatar?: String;
@@ -48,6 +50,7 @@ export type SubjectBase = {
 
   isDeleted?: boolean
   clientId?: string
+  clients?: ClientSubject[]
 }
 
 

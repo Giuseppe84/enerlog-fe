@@ -1,0 +1,26 @@
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: energol_frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_INTERNAL_ORIGIN: "http://energol_backend_api:4000"
+      AVATAR_PROTOCOL: "http"
+      AVATAR_HOST: "10.0.1.79"
+      AVATAR_PORT: "9002"
+      NEXT_IMAGES_UNOPTIMIZED: "false"
+    ports:
+      - "3000:3000"
+    networks:
+      - stack_net
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+networks:
+  stack_net:
+    external: true

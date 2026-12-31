@@ -1,14 +1,6 @@
 import { Button } from "@/components/ui/button";
+import type { TagItem } from "@/types/client";
 
-type TagItem = {
-  clientId: string;
-  tagId: number;
-  tag: {
-    id: number;
-    name: string;
-    color: string;
-  };
-};
 
 type Props = {
   tags: TagItem[];

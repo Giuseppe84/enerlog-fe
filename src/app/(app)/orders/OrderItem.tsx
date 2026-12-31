@@ -80,29 +80,35 @@ export default function OrderCard({ order }: OrderCardProps) {
     "?"
 
 
-  useEffect(() => {
-    console.log(order)
-    if (!order.client || order.client === undefined) return
+useEffect(() => {
+    const client = order.client
+    if (!client) return
+
+    const _clientName = client.companyName
+      ? client.companyName
+      : [client.firstName, client.lastName].filter(Boolean).join(" ")
+
+    setClientName(_clientName)
+
+    let cancelled = false
 
     const loadAvatar = async () => {
-
-      if (avatarCache.current.has(order.client.id)) {
-        setAvatarUrl(avatarCache.current.get(order.client.id))
+      if (avatarCache.current.has(client.id)) {
+        if (!cancelled) setAvatarUrl(avatarCache.current.get(client.id))
         return
       }
 
-      const url = await fetchAvatar(order.client.id)
-      if (!url) return;
-      avatarCache.current.set(order.client.id, url)
+      const url = await fetchAvatar(client.id)
+      if (!url || cancelled) return
+      avatarCache.current.set(client.id, url)
       setAvatarUrl(url)
     }
-    
-    const _clientName= order.client?.companyName?
-         order.client.companyName
-        : [order.client?.firstName, order.client?.lastName].filter(Boolean).join(" ")
 
-setClientName(_clientName)
     loadAvatar()
+
+    return () => {
+      cancelled = true
+    }
   }, [order.client])
 
   return (

@@ -27,6 +27,14 @@ const euro = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR"
 const num = (v: string) => (v.trim() === "" || Number.isNaN(Number(v)) ? 0 : Number(v));
 const round = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+const getClientDisplayName = (client: Client): string => {
+  const fullName = `${client.lastName ?? ""} ${client.firstName ?? ""}`.trim();
+  if (client.type === "LEGAL") {
+    return client.companyName || fullName || "Cliente";
+  }
+  return fullName || "Cliente";
+};
+
 type ItemDraft = { description: string; quantity: string; unit: string; unitPrice: string; vatRate: string; vatNature: string };
 const emptyItem = (): ItemDraft => ({ description: "", quantity: "1", unit: "", unitPrice: "", vatRate: "22", vatNature: "" });
 
@@ -176,7 +184,7 @@ export default function NewInvoicePage() {
                   <>
                     <div className="flex items-center justify-between gap-4 rounded-lg border p-4">
                       <span className="font-semibold">
-                        {client.companyName || `${client.lastName ?? ""} ${client.firstName ?? ""}`}
+                        {getClientDisplayName(client)}
                       </span>
                       <Button type="button" variant="outline" size="sm" onClick={() => selectClient(null)}>
                         Cambia cliente

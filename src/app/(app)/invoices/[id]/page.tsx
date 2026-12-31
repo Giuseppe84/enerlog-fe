@@ -10,9 +10,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 import { deleteInvoice, fetchInvoiceById, updateInvoice } from "@/api/invoices";
 import type { Invoice } from "@/types/invoice";
 
-const STATUS_LABELS: Record<string, string> = {
-  DRAFT: "Bozza", ISSUED: "Emessa", PAID: "Pagata", CANCELLED: "Annullata",
-};
+
 const TYPE_LABELS: Record<string, string> = {
   INVOICE: "Fattura", CREDIT_NOTE: "Nota di credito", PROFORMA: "Proforma",
 };
@@ -30,6 +28,17 @@ const ISSUER = {
   taxCode: "",
   email: "",
 };
+
+
+type InvoiceStatus = "DRAFT" | "ISSUED" | "PAID" | "CANCELLED";
+
+const STATUS_LABELS: Record<InvoiceStatus, string> = {
+  DRAFT: "Bozza",
+  ISSUED: "Emessa",
+  PAID: "Pagata",
+  CANCELLED: "Annullata",
+};
+
 
 const fullName = (o?: { companyName?: string | null; firstName?: string | null; lastName?: string | null }) =>
   o?.companyName || [o?.firstName, o?.lastName].filter(Boolean).join(" ");
@@ -80,7 +89,7 @@ export default function InvoiceDetailPage() {
     return true;
   };
 
-  const changeStatus = async (status: string, paidAmount?: number) => {
+  const changeStatus = async (status: InvoiceStatus, paidAmount?: number) => {
     const ok = await run(() => updateInvoice(id, { status, ...(paidAmount !== undefined && { paidAmount }) }), "Aggiornamento non riuscito.");
     if (ok) load();
   };

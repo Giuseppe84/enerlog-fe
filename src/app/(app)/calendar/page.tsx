@@ -182,8 +182,8 @@ export default function CalendarioPage() {
       setError(null);
       try {
         const res = await fetchEvents({
-          start: rangeStartIso,
-          end: rangeEndIso,
+          fromDate: rangeStartIso,
+          toDate: rangeEndIso,
         });
         const items = normalizeArray<Record<string, unknown>>(res).map(
           mapRawEvent
@@ -470,8 +470,7 @@ export default function CalendarioPage() {
               eventDrop={handleEventDrop}
               eventDidMount={(info) => {
                 const color =
-                  (info.event.extendedProps.color as string | undefined) ??
-                  info.event.backgroundColor;
+                  (info.event.extendedProps.color as string | undefined) ;
                 if (color) {
                   info.el.style.setProperty("background-color", color, "important");
                   info.el.style.setProperty("border-color", color, "important");

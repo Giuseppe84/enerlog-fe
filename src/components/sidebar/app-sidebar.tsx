@@ -7,7 +7,10 @@ import {
   Receipt,
   ListCheck,
   HandCoins,
-  Calendar
+  Calendar,
+  Home,
+  Scale,
+
 } from "lucide-react"
 import { NavMain } from "@/components/sidebar/nav-main"
 import { NavEntities } from "@/components/sidebar/nav-entities"
@@ -23,6 +26,11 @@ import {
 // This is sample data.
 const data = {
   entities: [
+      {
+      name: "Home",
+          url: "/dashboard",
+      icon: Home,
+    },
     {
       name: "Clienti",
           url: "/clients",
@@ -53,8 +61,14 @@ const data = {
       url: "/payments",
       icon: HandCoins,
     },
+
     {name:"Fatture", url: "/invoices", icon: Receipt},
     {name: "Calendario", url: "/calendar", icon: Calendar},
+       {
+      name: "Finanza",
+          url: "/finance",
+      icon: Scale,
+    },
   
   ]
 }

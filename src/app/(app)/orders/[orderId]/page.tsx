@@ -170,13 +170,16 @@ export default function Page() {
 
           {/* Modale modifica ordine */}
           <OrderWizardModal
-            open={editOpen}
-            setOpen={setEditOpen}
+          
+           open={editOpen}
             onOpenChange={(open) => {
               setEditOpen(open)
               if (!open) loadOrder()
             }}
-            order={order}
+            onCreated={(createdOrder) => {
+              setOrder(createdOrder)
+            }}
+          
           />
 
           {/* Dialog conferma eliminazione */}

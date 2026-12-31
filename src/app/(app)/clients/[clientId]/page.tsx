@@ -32,16 +32,16 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { fetchClientById, fetchAvatar } from '@/api/clients';
-import{fetchSubjectsByClientId} from '@/api/subjects';
+import { fetchSubjectsByClientId } from '@/api/subjects';
 import { useParams, useRouter } from "next/navigation";
 import { User, FileText, Users, DollarSign, Calendar, IdCard, TrendingUp, House, MoreVertical, Pencil, Trash2, Briefcase, Eye } from 'lucide-react';
 import { format } from 'date-fns';
 import { it } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
-import { Client } from '@/types/client';
+import type { Client } from '@/types/client';
 import { ClientFormModal } from '@/components/forms/ClientFormModal';
 import { DeleteClientModal } from '@/components/modals/DeleteClientModal';
-
+import type { Subject } from '@/types/subject';
 import Image from "next/image";
 import ImageUploadModal from '@/components/modals/ImageUploadModal';
 import { TagButtons } from '@/components/tags';
@@ -64,14 +64,48 @@ type Payment = {
   createdAt: string;
 };
 
-type Subject = {
-  id: string;
-  firstName: string;
-  lastName: string;
-  companyName?: string;
+type ClientFields = {
+  companyName?: string | null;
+  vatNumber?: string | null;
+  legalForm?: string | null;
+  reaNumber?: string | null;
+  chamberCode?: string | null;
+  sdiCode?: string | null;
+  legalAddress?: string | null;
+  legalCivicNumber?: string | null;
+  legalPostalCode?: string | null;
+  legalCity?: string | null;
+  legalProvince?: string | null;
+  pecEmail?: string | null;
+  address?: string | null;
+  city?: string | null;
+  zip?: string | null;
+  province?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  createdAt?: string | Date | null;
 };
 
-const InfoSection = ({ icon: Icon, label, value }: { icon: React.ComponentType<{ className: string }>; label: string; value: string | React.ReactNode }) => (
+function getClientFields(client: Client): ClientFields {
+  return client as unknown as ClientFields;
+}
+
+function formatRegistrationDate(raw: string | Date | null | undefined): string {
+  if (!raw) return '-';
+  const parsed = raw instanceof Date ? raw : new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return '-';
+  return format(parsed, 'd MMMM yyyy', { locale: it });
+}
+
+const InfoSection = ({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: string | React.ReactNode;
+}) => (
   <div className="flex items-start gap-3">
     <Icon className="w-5 h-5 text-gray-600 flex-shrink-0 mt-0.5" />
     <div className="flex-1">
@@ -112,11 +146,10 @@ export default function ClientDetailPage() {
 
   const [client, setClient] = useState<Client | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
-  const [works, setWorks] = useState<Work[]>([]);
+  const [works] = useState<Work[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
+  const [payments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
 
@@ -146,7 +179,10 @@ export default function ClientDetailPage() {
           fetchSubjectsByClientId(clientId),
         ]);
         setClient(clientData);
-        setSubjects(subjectsData || []);
+        const validSubjects = (subjectsData?.data ?? []).filter(
+          (item): item is Subject & { id: string } => Boolean(item.id)
+        );
+        setSubjects(validSubjects);
         const avatarUrl = await fetchAvatar(clientId);
         setAvatar(avatarUrl);
       } catch (error) {
@@ -156,7 +192,7 @@ export default function ClientDetailPage() {
         setLoading(false);
       }
     };
-    loadData();
+    void loadData();
   }, [clientId, t]);
 
   if (loading) {
@@ -180,7 +216,18 @@ export default function ClientDetailPage() {
     );
   }
 
-  const clientName = client.companyName ? client.companyName : `${client.firstName || ''} ${client.lastName || ''}`.trim();
+  const fields = getClientFields(client);
+const fullName = `${client.firstName || ''} ${client.lastName || ''}`.trim();
+const clientName =
+  client.type === 'LEGAL'
+    ? client.companyName || fullName
+    : fullName;
+
+  const handleOpenDelete = () => {
+    setClientToDelete(client);
+    setDeleteDialogOpen(true);
+  };
+
   const handleDeleteCancel = () => {
     setClientToDelete(null);
     setDeleteDialogOpen(false);
@@ -188,6 +235,7 @@ export default function ClientDetailPage() {
 
   const handleDeleteConfirm = () => {
     handleDeleteCancel();
+    router.push('/clients');
   };
 
   return (
@@ -237,7 +285,7 @@ export default function ClientDetailPage() {
                   <DropdownMenuItem onClick={() => setAvatarModalOpen(true)} className="gap-2">
                     <Pencil className="w-4 h-4" /> Avatar
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setIsDeleting(true)} className="gap-2 text-red-600 focus:text-red-600">
+                  <DropdownMenuItem onClick={handleOpenDelete} className="gap-2 text-red-600 focus:text-red-600">
                     <Trash2 className="w-4 h-4" /> Elimina
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -265,7 +313,7 @@ export default function ClientDetailPage() {
                 <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">{clientName}</h1>
                 <p className="text-sm text-gray-600 mt-1">{t('clientDetail.taxCode')}: {client.taxCode}</p>
                 <div className="mt-2">
-                  <TagButtons tags={client?.tags || []} />
+                  <TagButtons tags={client.tags || []} />
                 </div>
               </div>
             </div>
@@ -339,7 +387,7 @@ export default function ClientDetailPage() {
                 onClick={() => setSubjectsModalOpen(true)}
               >
                 <Users className="w-6 h-6 text-primary" />
-                <span>Soggetti Associati ({subjects?.data.length || 0})</span>
+                <span>Soggetti Associati ({subjects.length})</span>
               </Button>
 
               <Button
@@ -361,32 +409,32 @@ export default function ClientDetailPage() {
                 <DialogDescription>Dati anagrafici e fiscali dettagliati del cliente.</DialogDescription>
               </DialogHeader>
 
-              {client.type == 'LEGAL' && (
+              {client.type === 'LEGAL' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
-                  <InfoSection icon={User} label={t('clientDetail.demographics.companyName')} value={client.companyName} />
-                  <InfoSection icon={IdCard} label={t('clientDetail.demographics.taxCode')} value={`${client.taxCode} / ${client.vatNumber}`} />
-                  {client.legalForm && <InfoSection icon={IdCard} label={t('clientDetail.demographics.legalForm')} value={client.legalForm} />}
-                  {client.reaNumber && <InfoSection icon={IdCard} label={t('clientDetail.demographics.reaNumber')} value={client.reaNumber} />}
-                  {client.chamberCode && <InfoSection icon={IdCard} label={t('clientDetail.demographics.chamberCode')} value={client.chamberCode} />}
-                  {client.sdiCode && <InfoSection icon={IdCard} label={t('clientDetail.demographics.sdiCode')} value={client.sdiCode} />}
-                  {client.legalAddress && <InfoSection icon={House} label={t('clientDetail.demographics.legalAddress')} value={`${client.legalAddress} ${client.legalCivicNumber} `} />}
-                  {client.legalCity && <InfoSection icon={User} label={t('clientDetail.demographics.city')} value={`${client.legalPostalCode} ${client.legalCity} (${client.legalProvince})`} />}
-                  {client.email && <InfoSection icon={User} label={t('clientDetail.demographics.email')} value={client.email} />}
-                  {client.pecEmail && <InfoSection icon={User} label={t('clientDetail.demographics.pecEmail')} value={client.pecEmail} />}
-                  {client.phone && <InfoSection icon={User} label={t('clientDetail.demographics.phone')} value={client.phone} />}
-                  <InfoSection icon={Calendar} label={t('clientDetail.demographics.registrationDate')} value={format(new Date(client.createdAt), 'd MMMM yyyy', { locale: it })} />
+                  <InfoSection icon={User} label={t('clientDetail.demographics.companyName')} value={fields.companyName || '-'} />
+                  <InfoSection icon={IdCard} label={t('clientDetail.demographics.taxCode')} value={`${client.taxCode || '-'} / ${fields.vatNumber || '-'}`} />
+                  {fields.legalForm && <InfoSection icon={IdCard} label={t('clientDetail.demographics.legalForm')} value={fields.legalForm} />}
+                  {fields.reaNumber && <InfoSection icon={IdCard} label={t('clientDetail.demographics.reaNumber')} value={fields.reaNumber} />}
+                  {fields.chamberCode && <InfoSection icon={IdCard} label={t('clientDetail.demographics.chamberCode')} value={fields.chamberCode} />}
+                  {fields.sdiCode && <InfoSection icon={IdCard} label={t('clientDetail.demographics.sdiCode')} value={fields.sdiCode} />}
+                  {fields.legalAddress && <InfoSection icon={House} label={t('clientDetail.demographics.legalAddress')} value={`${fields.legalAddress} ${fields.legalCivicNumber || ''}`.trim()} />}
+                  {fields.legalCity && <InfoSection icon={User} label={t('clientDetail.demographics.city')} value={`${fields.legalPostalCode || ''} ${fields.legalCity} (${fields.legalProvince || ''})`.trim()} />}
+                  {fields.email && <InfoSection icon={User} label={t('clientDetail.demographics.email')} value={fields.email} />}
+                  {fields.pecEmail && <InfoSection icon={User} label={t('clientDetail.demographics.pecEmail')} value={fields.pecEmail} />}
+                  {fields.phone && <InfoSection icon={User} label={t('clientDetail.demographics.phone')} value={fields.phone} />}
+                  <InfoSection icon={Calendar} label={t('clientDetail.demographics.registrationDate')} value={formatRegistrationDate(fields.createdAt)} />
                 </div>
               )}
 
-              {client.type == 'PHYSICAL' && (
+              {client.type === 'PHYSICAL' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
-                  <InfoSection icon={User} label={t('clientDetail.demographics.physical.name')} value={`${client.firstName} ${client.lastName}`} />
-                  <InfoSection icon={IdCard} label={t('clientDetail.demographics.physical.taxCode')} value={`${client.taxCode} `} />
-                  {client.address && <InfoSection icon={House} label={t('clientDetail.demographics.physical.address')} value={`${client.address} `} />}
-                  {client.city && <InfoSection icon={User} label={t('clientDetail.demographics.physical.city')} value={`${client.zip} ${client.city} (${client.province})`} />}
-                  {client.email && <InfoSection icon={User} label={t('clientDetail.demographics.email')} value={client.email} />}
-                  {client.phone && <InfoSection icon={User} label={t('clientDetail.demographics.phone')} value={client.phone} />}
-                  <InfoSection icon={Calendar} label={t('clientDetail.demographics.registrationDate')} value={format(new Date(client.createdAt), 'd MMMM yyyy', { locale: it })} />
+                  <InfoSection icon={User} label={t('clientDetail.demographics.physical.name')} value={fullName || '-'} />
+                  <InfoSection icon={IdCard} label={t('clientDetail.demographics.physical.taxCode')} value={client.taxCode || '-'} />
+                  {fields.address && <InfoSection icon={House} label={t('clientDetail.demographics.physical.address')} value={fields.address} />}
+                  {fields.city && <InfoSection icon={User} label={t('clientDetail.demographics.physical.city')} value={`${fields.zip || ''} ${fields.city} (${fields.province || ''})`.trim()} />}
+                  {fields.email && <InfoSection icon={User} label={t('clientDetail.demographics.email')} value={fields.email} />}
+                  {fields.phone && <InfoSection icon={User} label={t('clientDetail.demographics.phone')} value={fields.phone} />}
+                  <InfoSection icon={Calendar} label={t('clientDetail.demographics.registrationDate')} value={formatRegistrationDate(fields.createdAt)} />
                 </div>
               )}
             </DialogContent>
@@ -472,7 +520,12 @@ export default function ClientDetailPage() {
           </Dialog>
 
           <ClientFormModal isOpen={editOpen} client={client} setIsOpen={setEditOpen} setClient={setClient} />
-          <ImageUploadModal open={avatarModalOpen} onClose={() => setAvatarModalOpen(false)} onComplete={() => { console.log('Image uploaded') }} clientId={client?.id} />
+          <ImageUploadModal
+            open={avatarModalOpen}
+            onClose={() => setAvatarModalOpen(false)}
+            onComplete={() => { console.log('Image uploaded'); }}
+            clientId={client.id}
+          />
         </div>
 
         <DeleteClientModal
@@ -485,8 +538,4 @@ export default function ClientDetailPage() {
       </SidebarInset>
     </SidebarProvider>
   );
-}
-
-function fetchSubjectsByClient(clientId: string): any {
-  throw new Error('Function not implemented.');
 }

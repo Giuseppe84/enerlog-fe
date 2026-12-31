@@ -1,5 +1,5 @@
 import api from './axiosInstance';
-import type {Client, ClientsResponse} from '@/types/client';
+import type {Client, ClientsResponse,ClientPayload} from '@/types/client';
 
 
 export const fetchClients = async (
@@ -31,8 +31,8 @@ export const fetchAvatar = async (id: string):Promise<string | null> => {
   }
 }
 
-export const createOrUpdateClient = async (client: Client) => {
-  client.createdAt = client.createdAt || new Date().toISOString();
+export const createOrUpdateClient = async (client: ClientPayload) => {
+
 
 
   const response = client.id

@@ -1,13 +1,21 @@
 export type PersonType = 'NATURAL' | 'LEGAL';
 
+export type TagItem = {
+  clientId: string;
+  tagId: number;
+  tag: {
+    id: number;
+    name: string;
+    color: string;
+  };
+};
+
 type BaseClient = {
   id: string;
   phone?: string | null;
   email?: string | null;
-
   avatar?: string | null;
-
-
+  tags?: TagItem[];
   primaryColor?: string | null;
   secondaryColor?: string | null;
   clientSubjects?: {
@@ -22,11 +30,8 @@ type BaseClient = {
   updatedAt: Date;
 };
 
-
-
 export type PhysicalPersonClient = BaseClient & {
   type: 'PHYSICAL';
-
   firstName?: string | null;
   lastName?: string | null;
   address?: string | null;
@@ -38,18 +43,8 @@ export type PhysicalPersonClient = BaseClient & {
   birthPlace?: string | null;
   birthProvince?: string | null;
   gender?: string | null;
-  tags?: {
-    clientId: string;
-    tagId: number;
-    tag: {
-      id: number;
-      name: string;
-      color: string;
-    };
-  }[];
   taxCode?: string | null;
 };
-
 
 export type LegalPersonClient = BaseClient & {
   type: 'LEGAL';
@@ -61,10 +56,8 @@ export type LegalPersonClient = BaseClient & {
   vatNumber?: string | null;
   reaNumber?: string | null;
   chamberCode?: string | null;
-
   sdiCode?: string | null;
   pecEmail?: string | null;
-
   legalAddress?: string | null;
   legalCivicNumber?: string | null;
   legalPostalCode?: string | null;
@@ -73,8 +66,7 @@ export type LegalPersonClient = BaseClient & {
   legalCountry?: string | null;
 };
 
-export type Client = BaseClient & (PhysicalPersonClient | LegalPersonClient);
-
+export type Client = PhysicalPersonClient | LegalPersonClient;
 
 export type ClientsResponse = {
   data: Client[];
@@ -86,9 +78,6 @@ export type ClientsResponse = {
   };
 };
 
-
-
-
 export type CardClient = {
   type: string;
   id: string;
@@ -99,3 +88,12 @@ export type CardClient = {
   taxCode?: string | null;
   vatNumber?: string | null;
 };
+
+export type ClientPayload =
+  | (Omit<Partial<PhysicalPersonClient>, 'type' | 'createdAt' | 'updatedAt' | 'birthDate'> & {
+      type: 'PHYSICAL';
+      birthDate?: string | Date | null;
+    })
+  | (Omit<Partial<LegalPersonClient>, 'type' | 'createdAt' | 'updatedAt'> & {
+      type: 'LEGAL';
+    });
