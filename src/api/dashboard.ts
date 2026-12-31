@@ -1,111 +1,14 @@
 import axiosInstance from './axiosInstance';
 import { dashboardMockAPI } from './dashboardMock';
+import api from './axiosInstance';
+import type { DashboardOverview, DashboardKPIResponse,RevenueChartResponse,RecentWork ,RecentWorksResponse, PendingPayment, PendingPaymentsResponse} from '@/types/dashboard';
 
-// Interface per i dati della dashboard
-export interface DashboardKPIResponse {
-  activeWorks: {
-    total: number;
-    toStart: number;
-    trend: string;
-    isPositive: boolean;
-  };
-  monthlyRevenue: {
-    current: number;
-    target: number;
-    trend: string;
-    isPositive: boolean;
-  };
-  activeClients: {
-    total: number;
-    newThisMonth: number;
-    trend: string;
-    isPositive: boolean;
-  };
-  pendingPayments: {
-    total: number;
-    count: number;
-    trend: string;
-    isPositive: boolean;
-  };
-}
 
-export interface RevenueChartResponse {
-  monthlyData: {
-    month: string;
-    revenue: number;
-  }[];
-}
 
-export interface RecentWork {
-  id: string;
-  description: string;
-  acquisitionDate: string;
-  completionDate: string | null;
-  status: "TO_START" | "IN_PROGRESS" | "COMPLETED" | "CANCELED";
-  amount: number;
-  amountPaid: number;
-  paymentStatus: "PENDING" | "PARTIALLY_PAID" | "PAID";
-  subjectId: string;
-  clientId: string;
-  propertyId: string;
-  serviceId: string;
-  createdAt: string;
-  updatedAt: string;
-  userId: string | null;
-  client: {
-    id: string;
-    firstName: string;
-    lastName: string;
-    email: string;
-  };
-  property: {
-    id: string;
-    address: string;
-    city: string;
-  };
-  service: {
-    id: string;
-    name: string;
-  };
-  subject: {
-    id: string;
-    firstName: string;
-    lastName: string;
-    taxCode: string;
-  };
-}
 
-export interface RecentWorksResponse {
-  works: RecentWork[];
-}
+export const fetchOverview = async (): Promise<DashboardOverview> =>
+  (await api.get('/dashboard/overview')).data;
 
-export interface PendingPayment {
-  id: string;
-  description: string;
-  status: string;
-  amount: number;
-  amountPaid: number;
-  paymentStatus: "PENDING" | "PARTIALLY_PAID";
-  client: {
-    firstName: string;
-    lastName: string;
-    email: string;
-  };
-  property: {
-    address: string;
-    city: string;
-  };
-  service: {
-    name: string;
-  };
-  remainingAmount: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface PendingPaymentsResponse {
-  payments: PendingPayment[];
-}
 
 // Dashboard API client
 export const dashboardAPI = {
